@@ -4,6 +4,86 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 
+test("announcement offers stay first and second before configured messages without duplicates", () => {
+  let index = 0;
+  let interval;
+  const jsx = (type, props) => ({ type, props });
+  const source = readFileSync(
+    new URL("../src/components/layout/header-new.tsx", import.meta.url),
+    "utf8",
+  );
+  const { outputText } = ts.transpileModule(`${source}\nexport { AnnouncementBar };`, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  });
+  const exports = {};
+  vm.runInNewContext(outputText, {
+    exports,
+    window: {
+      setInterval: (callback) => {
+        interval = callback;
+        return 1;
+      },
+      clearInterval() {},
+    },
+    require(name) {
+      if (name === "react")
+        return {
+          useState: () => [
+            index,
+            (value) => {
+              index = typeof value === "function" ? value(index) : value;
+            },
+          ],
+          useEffect: (effect) => effect(),
+        };
+      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
+      if (name === "@/lib/utils") return { cn: (...values) => values.filter(Boolean).join(" ") };
+      return {};
+    },
+  });
+  function nodes(tree) {
+    if (!tree || typeof tree !== "object") return [];
+    return [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
+  }
+  const first = "Buy 2 Get 1 sale is live on all products";
+  const second = "Get 10% off on first order.";
+  for (const text of [
+    undefined,
+    "",
+    " · ",
+    "Custom one · Custom two",
+    `${second.toUpperCase()} · Custom one · ${first} · Custom two`,
+  ]) {
+    index = 0;
+    const render = () => nodes(exports.AnnouncementBar({ text }));
+    const paragraphs = render().filter((node) => node.type === "p");
+    assert.deepEqual(
+      Array.from(paragraphs.slice(0, 2), (node) => node.props.children),
+      [first, second],
+    );
+    assert.equal(paragraphs.filter((node) => node.props.children === first).length, 1);
+    if (text?.includes("Custom")) {
+      assert.deepEqual(
+        Array.from(paragraphs.slice(2), (node) => node.props.children),
+        ["Custom one", "Custom two"],
+      );
+    }
+    const active = () =>
+      render().find((node) => node.type === "p" && !node.props["aria-hidden"]).props.children;
+    assert.equal(active(), first);
+    interval();
+    assert.equal(active(), second);
+    render()
+      .find((node) => node.props?.["aria-label"] === "Next announcement")
+      .props.onClick();
+    assert.notEqual(active(), first);
+    render()
+      .find((node) => node.props?.["aria-label"] === "Previous announcement")
+      .props.onClick();
+    assert.equal(active(), second);
+  }
+});
+
 test("desktop shop dropdown closes after selection even while focus and hover remain", () => {
   const state = [];
   const listeners = new Map();

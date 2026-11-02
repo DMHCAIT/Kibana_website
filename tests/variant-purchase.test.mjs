@@ -7,18 +7,44 @@ import { z } from "zod";
 import presentation from "./helpers/product-presentation.mjs";
 
 const product = {
-  id: "bag", slug: "bag", name: "Parent bag", price: 1000, image: "/parent.webp",
-  category: "tote-bag", gallery: ["/parent-detail.webp"],
+  id: "bag",
+  slug: "bag",
+  name: "Parent bag",
+  price: 1000,
+  image: "/parent.webp",
+  category: "tote-bag",
+  gallery: ["/parent-detail.webp"],
   colorVariants: [
-    { variantId: "blue-id", slug: "blue", color: "Blue", productTitle: "Blue bag", price: 2000, image: "/blue.webp" },
-    { variantId: "tan-id", slug: "tan", color: "Tan", productTitle: "Tan bag", price: 3500, image: "/tan.webp", gallery: [] },
+    {
+      variantId: "blue-id",
+      slug: "blue",
+      color: "Blue",
+      productTitle: "Blue bag",
+      price: 2000,
+      image: "/blue.webp",
+    },
+    {
+      variantId: "tan-id",
+      slug: "tan",
+      color: "Tan",
+      productTitle: "Tan bag",
+      price: 3500,
+      image: "/tan.webp",
+      gallery: [],
+    },
   ],
 };
 const cartItem = { product, quantity: 2, selectedColorSlug: "tan", variantId: "bag-tan" };
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const expected = {
-  productId: "bag", variantId: "tan-id", name: "Tan bag", price: 3500,
-  quantity: 2, image: "/tan.webp", color: "Tan", colorSlug: "tan",
+  productId: "bag",
+  variantId: "tan-id",
+  name: "Tan bag",
+  price: 3500,
+  quantity: 2,
+  image: "/tan.webp",
+  color: "Tan",
+  colorSlug: "tan",
 };
 
 function load(file, imports, globals = {}) {
@@ -26,7 +52,13 @@ function load(file, imports, globals = {}) {
   const jsx = (type, props) => ({ type, props });
   const { outputText } = ts.transpileModule(
     readFileSync(new URL(`../${file}`, import.meta.url), "utf8"),
-    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } },
+    {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    },
   );
   vm.runInNewContext(outputText, {
     exports,
@@ -48,86 +80,257 @@ function nodes(tree) {
 }
 function text(tree) {
   if (Array.isArray(tree)) return tree.map(text).join("");
-  return tree && typeof tree === "object" ? text(tree.props?.children) : tree == null || tree === false ? "" : String(tree);
+  return tree && typeof tree === "object"
+    ? text(tree.props?.children)
+    : tree == null || tree === false
+      ? ""
+      : String(tree);
 }
 
 test("purchase snapshots resolve exact slugs, actual IDs and legacy IDs without substituting another colour", () => {
   assert.deepEqual(plain(presentation.orderItemFromCart(cartItem)), expected);
   for (const variantId of ["tan-id", "bag-tan"]) {
-    assert.deepEqual(plain(presentation.orderItemFromCart({ product, quantity: 2, variantId })), expected);
+    assert.deepEqual(
+      plain(presentation.orderItemFromCart({ product, quantity: 2, variantId })),
+      expected,
+    );
   }
-  assert.throws(() => presentation.orderItemFromCart({ ...cartItem, selectedColorSlug: "deleted" }), /no longer available/);
-  assert.throws(() => presentation.orderItemFromCart({ product, quantity: 1, variantId: "deleted-id" }), /no longer available/);
-  assert.equal(presentation.unavailableProductSelection({ ...product, colorVariants: [] }, undefined, "tan-id"), true);
-  assert.deepEqual(plain(presentation.orderItemFromCart({
-    product: { ...product, colorVariants: [] }, quantity: 1,
-  })), { productId: "bag", name: "Parent bag", price: 1000, quantity: 1, image: "/parent.webp" });
+  assert.throws(
+    () => presentation.orderItemFromCart({ ...cartItem, selectedColorSlug: "deleted" }),
+    /no longer available/,
+  );
+  assert.throws(
+    () => presentation.orderItemFromCart({ product, quantity: 1, variantId: "deleted-id" }),
+    /no longer available/,
+  );
+  assert.equal(
+    presentation.unavailableProductSelection(
+      { ...product, colorVariants: [] },
+      undefined,
+      "tan-id",
+    ),
+    true,
+  );
+  assert.deepEqual(
+    plain(
+      presentation.orderItemFromCart({
+        product: { ...product, colorVariants: [] },
+        quantity: 1,
+      }),
+    ),
+    { productId: "bag", name: "Parent bag", price: 1000, quantity: 1, image: "/parent.webp" },
+  );
 });
 
-for (const method of ["cod", "upi", "card"]) {
-  test(`${method} checkout persists and emails only the selected variant snapshot`, async () => {
-    const state = [2, { fullName: "Customer", phone: "9999999999", addressLine1: "Street", addressLine2: "", city: "City", state: "State", pincode: "123456" }, method, false, {}, null, true];
+for (const [method, failed] of ["cod", "upi", "card"].flatMap((method) => [
+  [method, false],
+  [method, true],
+])) {
+  test(`${method} checkout ${failed ? "keeps the bag and reports an order-save failure" : "persists and emails only the selected variant snapshot"}`, async () => {
+    const state = [
+      2,
+      {
+        fullName: "Customer",
+        phone: "9999999999",
+        addressLine1: "Street",
+        addressLine2: "",
+        city: "City",
+        state: "State",
+        pincode: "123456",
+      },
+      method,
+      false,
+      {},
+      null,
+      true,
+    ];
     let cursor = 0;
     let cleared = 0;
     let finishOrder;
     const submissionRef = { current: false };
     const requests = [];
-    const { CheckoutView } = load("src/app/checkout/checkout-view.tsx", {
-      react: {
-        useRef: () => submissionRef,
-        useState(initial) {
-          const index = cursor++;
-          if (!(index in state)) state[index] = typeof initial === "function" ? initial() : initial;
-          return [state[index], (value) => { state[index] = value; }];
+    const { CheckoutView } = load(
+      "src/app/checkout/checkout-view.tsx",
+      {
+        react: {
+          useRef: () => submissionRef,
+          useState(initial) {
+            const index = cursor++;
+            if (!(index in state))
+              state[index] = typeof initial === "function" ? initial() : initial;
+            return [
+              state[index],
+              (value) => {
+                state[index] = value;
+              },
+            ];
+          },
+          useEffect() {},
         },
-        useEffect() {},
+        "next/link": { default: "link" },
+        "lucide-react": Object.fromEntries(
+          [
+            "ShoppingBag",
+            "MapPin",
+            "CreditCard",
+            "Check",
+            "ChevronRight",
+            "Banknote",
+            "Smartphone",
+            "Loader2",
+            "Sparkles",
+            "TicketCheck",
+            "X",
+            "ShieldCheck",
+            "Truck",
+            "Pencil",
+          ].map((name) => [name, name]),
+        ),
+        "@/components/checkout/checkout-journey": { CheckoutJourney: "journey" },
+        "@/components/checkout/commerce.module.css": {
+          default: new Proxy({}, { get: (_, key) => key }),
+        },
+        "@/lib/coupons": load("src/lib/coupons.ts", {}),
+        "@/components/ui/image": { default: "image" },
+        "@/components/ui/button": { Button: "button" },
+        "@/store/cart-store": {
+          useCart: (selector) =>
+            selector({
+              items: [cartItem],
+              isLoading: false,
+              clear() {
+                cleared++;
+              },
+            }),
+          generateVariantId: (id, color) => `${id}-${color}`,
+        },
+        "@/store/auth-store": {
+          useAuth: () => ({
+            user: { id: "customer", name: "Customer", email: "customer@example.test" },
+          }),
+        },
+        "@/lib/utils": {
+          formatINR: (price) => `INR ${price}`,
+          getProductDisplayName: (_product, variant) => variant?.productTitle,
+        },
+        "@/lib/product-images": { getShopDisplayImage: (_product, variant) => variant.image },
+        "@/components/payment/upi-payment": { UPIPayment: "upi" },
+        "@/components/payment/card-payment": { CardPayment: "card" },
+        "@/lib/analytics": { trackCheckout() {}, trackPurchase() {} },
       },
-      "next/link": { default: "link" },
-      "lucide-react": Object.fromEntries(["ShoppingBag", "MapPin", "CreditCard", "Check", "ChevronRight", "Banknote", "Smartphone", "ArrowLeft", "Loader2"].map((name) => [name, name])),
-      "@/components/ui/image": { default: "image" },
-      "@/components/ui/button": { Button: "button" },
-      "@/store/cart-store": {
-        useCart: (selector) => selector({ items: [cartItem], isLoading: false, clear() { cleared++; } }),
-        generateVariantId: (id, color) => `${id}-${color}`,
+      {
+        fetch: async (url, options) => {
+          requests.push({ url, body: JSON.parse(options.body) });
+          if (url === "/api/admin/orders")
+            await new Promise((resolve) => {
+              finishOrder = resolve;
+            });
+          return {
+            ok: !failed,
+            headers: { get: () => "application/json" },
+            json: async () => ({ error: "Please refresh and verify your coupon." }),
+          };
+        },
+        alert(message) {
+          assert.fail(message);
+        },
       },
-      "@/store/auth-store": { useAuth: () => ({ user: { id: "customer", name: "Customer", email: "customer@example.test" } }) },
-      "@/lib/utils": {
-        formatINR: (price) => `INR ${price}`,
-        getProductDisplayName: (_product, variant) => variant?.productTitle,
-      },
-      "@/lib/product-images": { getShopDisplayImage: (_product, variant) => variant.image },
-      "@/components/payment/upi-payment": { UPIPayment: "upi" },
-      "@/components/payment/card-payment": { CardPayment: "card" },
-      "@/lib/analytics": { trackCheckout() {}, trackPurchase() {} },
-    }, {
-      fetch: async (url, options) => {
-        requests.push({ url, body: JSON.parse(options.body) });
-        if (url === "/api/admin/orders") await new Promise((resolve) => { finishOrder = resolve; });
-        return { ok: true };
-      },
-      alert(message) { assert.fail(message); },
-    });
+    );
+    for (const step of [0, 1]) {
+      state[0] = step;
+      cursor = 0;
+      const beforePayment = CheckoutView();
+      assert.ok(!text(beforePayment).includes("COD charges"));
+      assert.ok(!text(beforePayment).includes("Prepaid discount"));
+      assert.ok(text(beforePayment).includes("Payment adjustments appear after you choose"));
+      const totals = nodes(beforePayment).filter((node) => node.type === "strong");
+      assert.ok(
+        totals.some((node) => text(node) === "INR 7000"),
+        "Bag and address totals exclude payment adjustments",
+      );
+    }
+    state[0] = 2;
+    state[2] = null;
+    cursor = 0;
+    const unselected = CheckoutView();
+    assert.ok(text(unselected).includes("Select a payment method"));
+    assert.ok(!text(unselected).includes("COD charges"));
+    assert.ok(!text(unselected).includes("Prepaid discount"));
+    assert.ok(
+      !nodes(unselected).some(
+        (node) => node.type === "button" && text(node).includes("Place Order"),
+      ),
+    );
+    state[2] = method;
+    cursor = 0;
     const tree = CheckoutView();
+    assert.equal(text(tree).includes("COD charges"), method === "cod");
+    assert.equal(text(tree).includes("Extra INR 100 for COD"), method === "cod");
+    assert.equal(text(tree).includes("INR 100 off all prepaid payments"), method !== "cod");
+    assert.equal(text(tree).includes("Prepaid discount"), method !== "cod");
+    const accordion = nodes(tree).find((node) => node.type === "details");
+    assert.ok(accordion, "Coupons expand inline using a native disclosure");
+    assert.equal(nodes(accordion)[1].type, "summary");
+    assert.ok(nodes(accordion).some((node) => node.type === "fieldset"));
+    assert.ok(
+      !nodes(tree).some((node) => node.type === "dialog"),
+      "Coupons must not use a side drawer",
+    );
     assert.ok(text(tree).includes("Tan bag"));
     assert.ok(text(tree).includes("INR 7000"));
     assert.ok(!text(tree).includes("Parent bag"));
-    assert.ok(nodes(tree).filter((node) => node.type === "image").every((node) => node.props.src === "/tan.webp"));
+    assert.ok(
+      nodes(tree)
+        .filter((node) => node.type === "image")
+        .every((node) => node.props.src === "/tan.webp"),
+    );
     const elements = nodes(tree);
-    const submit = method === "cod"
-      ? () => elements.find((node) => node.type === "button" && text(node).includes("Place Order")).props.onClick()
-      : () => elements.find((node) => node.type === method).props.onSuccess("payment-id");
+    const submit =
+      method === "cod"
+        ? () =>
+            elements
+              .find((node) => node.type === "button" && text(node).includes("Place Order"))
+              .props.onClick()
+        : () => elements.find((node) => node.type === method).props.onSuccess("payment-id");
     const start = performance.now();
     const pending = submit();
-    assert.ok(performance.now() - start < 100, "Order-saving feedback must not wait for the response");
+    assert.ok(
+      performance.now() - start < 100,
+      "Order-saving feedback must not wait for the response",
+    );
     await submit();
     assert.equal(requests.length, 1, "Duplicate submissions must not create another order");
     assert.equal(cleared, 0, "The cart must not be cleared before the order is saved");
     cursor = 0;
     const waiting = CheckoutView();
-    assert.ok(nodes(waiting).some((node) => node.props?.role === "status" && text(node).includes("Saving your order")));
+    assert.ok(
+      nodes(waiting).some(
+        (node) => node.props?.role === "status" && text(node).includes("Saving your order"),
+      ),
+    );
     assert.ok(!text(waiting).includes("Order Placed!"));
     finishOrder();
     await pending;
+    if (failed) {
+      assert.equal(cleared, 0);
+      assert.equal(requests.length, 1, "Failed orders must not send confirmation emails");
+      cursor = 0;
+      const failure = CheckoutView();
+      const alert = nodes(failure).find((node) => node.props?.role === "alert");
+      assert.ok(alert, "Saving failures must be visible inline");
+      assert.ok(text(alert).includes(method === "cod" ? "Your bag has been kept" : "payment-id"));
+      if (method === "cod") {
+        assert.ok(text(alert).includes("Please refresh and verify your coupon."));
+      }
+      const intro = nodes(failure).find((node) => node.props?.className === "intro");
+      assert.ok(!nodes(intro).includes(alert), "Error must not squeeze the mobile heading");
+      assert.equal(
+        submissionRef.current,
+        false,
+        "Retry must be possible after the request finishes",
+      );
+      return;
+    }
     assert.equal(requests.length, 2);
     assert.equal(requests[0].url, "/api/admin/orders");
     assert.deepEqual(requests[0].body.items, [expected]);
@@ -135,6 +338,26 @@ for (const method of ["cod", "upi", "card"]) {
     assert.equal(requests[1].url, "/api/orders/send-confirmation");
     assert.deepEqual(requests[1].body.items, requests[0].body.items);
     assert.equal(cleared, 1);
+    cursor = 0;
+    const confirmed = CheckoutView();
+    assert.ok(text(confirmed).includes("It's in the bag."));
+    assert.ok(text(confirmed).includes("Customer"));
+    assert.ok(
+      text(confirmed).includes(
+        method === "cod" ? "Cash on Delivery" : method === "upi" ? "UPI" : "Debit / Credit Card",
+      ),
+    );
+    assert.ok(!text(confirmed).includes("UPI ()"));
+    const actions = nodes(confirmed).find(
+      (node) => node.props?.className === "confirmationActions",
+    );
+    assert.ok(actions);
+    assert.deepEqual(
+      nodes(actions)
+        .filter((node) => node.type === "link")
+        .map((node) => node.props.href),
+      ["/orders", "/shop"],
+    );
   });
 }
 
@@ -143,23 +366,33 @@ test("cart additions persist selected data, restore ID-only selections and roll 
   let fail = false;
   let rows = [];
   const requests = [];
-  const { useCart } = load("src/store/cart-store.ts", {
-    zustand: { create: () => (initialize) => {
-      const set = (value) => { state = { ...state, ...(typeof value === "function" ? value(state) : value) }; };
-      state = initialize(set, () => state);
-      return { getState: () => state };
-    } },
-    "@/store/auth-store": { useAuth: { getState: () => ({ user: { id: "customer" } }) } },
-    "@/store/product-cache": { useProductCache: { getState: () => ({ invalidate() {}, fetch: async () => [product] }) } },
-    "@/lib/analytics": { trackAddToCart() {} },
-    "@/lib/utils": { getProductDisplayName: (_product, variant) => variant.productTitle },
-  }, {
-    fetch: async (_url, options) => {
-      if (!options) return { ok: true, json: async () => rows };
-      requests.push({ method: options.method, body: JSON.parse(options.body) });
-      return { ok: !fail, json: async () => ({ error: "Cart save failed" }) };
+  const { useCart } = load(
+    "src/store/cart-store.ts",
+    {
+      zustand: {
+        create: () => (initialize) => {
+          const set = (value) => {
+            state = { ...state, ...(typeof value === "function" ? value(state) : value) };
+          };
+          state = initialize(set, () => state);
+          return { getState: () => state };
+        },
+      },
+      "@/store/auth-store": { useAuth: { getState: () => ({ user: { id: "customer" } }) } },
+      "@/store/product-cache": {
+        useProductCache: { getState: () => ({ invalidate() {}, fetch: async () => [product] }) },
+      },
+      "@/lib/analytics": { trackAddToCart() {} },
+      "@/lib/utils": { getProductDisplayName: (_product, variant) => variant.productTitle },
     },
-  });
+    {
+      fetch: async (_url, options) => {
+        if (!options) return { ok: true, json: async () => rows };
+        requests.push({ method: options.method, body: JSON.parse(options.body) });
+        return { ok: !fail, json: async () => ({ error: "Cart save failed" }) };
+      },
+    },
+  );
   await useCart.getState().add(product, 2, "tan");
   assert.equal(useCart.getState().subtotal(), 7000);
   assert.equal(requests[0].body.productName, "Tan bag");
@@ -179,44 +412,86 @@ test("cart additions persist selected data, restore ID-only selections and roll 
 test("cart API takes name and image from the chosen variant, not parent fields sent by a client", async () => {
   const inserted = [];
   const { POST } = load("src/app/api/cart/route.ts", {
-    "next/server": { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
+    "next/server": {
+      NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) },
+    },
     "next/headers": { cookies: async () => ({ get: () => ({ value: "customer" }) }) },
-    "@/lib/db": { db: {
-      select: () => ({ from: () => ({ where: async () => [] }) }),
-      insert: () => ({ values: async (value) => inserted.push(value) }),
-    } },
+    "@/lib/db": {
+      db: {
+        select: () => ({ from: () => ({ where: async () => [] }) }),
+        insert: () => ({ values: async (value) => inserted.push(value) }),
+      },
+    },
     "@/lib/db/schema": { userCart: {} },
     "drizzle-orm": { eq() {}, and() {} },
     crypto: { randomUUID: () => "cart-row" },
     zod: { z },
     "@/lib/server-data": { getProduct: async () => product },
   });
-  const response = await POST({ json: async () => ({
-    productId: "bag", quantity: 2, color: "tan", variantId: "bag-tan",
-    productName: "Parent bag", productImage: "/parent.webp",
-  }) });
+  const response = await POST({
+    json: async () => ({
+      productId: "bag",
+      quantity: 2,
+      color: "tan",
+      variantId: "bag-tan",
+      productName: "Parent bag",
+      productImage: "/parent.webp",
+    }),
+  });
   assert.equal(response.status, 200);
   assert.equal(inserted[0].productName, "Tan bag");
   assert.equal(inserted[0].productImage, "/tan.webp");
   assert.equal(inserted[0].color, "tan");
   assert.equal(inserted[0].variantId, "bag-tan");
-  const invalid = await POST({ json: async () => ({ productId: "bag", quantity: 1, color: "deleted" }) });
+  const invalid = await POST({
+    json: async () => ({ productId: "bag", quantity: 1, color: "deleted" }),
+  });
   assert.equal(invalid.status, 400);
-  const invalidQuantity = await POST({ json: async () => ({ productId: "bag", quantity: 0, color: "tan" }) });
+  const invalidQuantity = await POST({
+    json: async () => ({ productId: "bag", quantity: 0, color: "tan" }),
+  });
   assert.equal(invalidQuantity.status, 400);
   assert.equal(inserted.length, 1);
 });
 
 test("order persistence retains variant identifiers and the historical order image survives catalog changes", async () => {
   let persisted;
-  const { POST } = load("src/app/api/admin/orders/route.ts", {
-    "next/server": { NextResponse: { json: (body) => body } },
-    "next/headers": {},
-    "@/lib/server-data": { saveOrder: async (order) => { persisted = order; } },
-  });
-  const order = { id: "order-1", items: [expected], total: 7000, status: "pending", placedAt: "2026-10-27T00:00:00.000Z" };
+  let failSave = false;
+  const { POST } = load(
+    "src/app/api/admin/orders/route.ts",
+    {
+      "next/server": {
+        NextResponse: { json: (body, options) => ({ ...body, status: options?.status ?? 200 }) },
+      },
+      "next/headers": {},
+      "drizzle-orm": {},
+      "@/lib/db": {},
+      "@/lib/db/schema": {},
+      "@/lib/local-user-store": {},
+      "@/lib/coupons": load("src/lib/coupons.ts", {}),
+      "@/lib/server-data": {
+        saveOrder: async (order) => {
+          if (failSave) throw new Error("Private database connection failure");
+          persisted = order;
+        },
+      },
+    },
+    { process: { env: { NODE_ENV: "test" } } },
+  );
+  const order = {
+    id: "order-1",
+    items: [expected],
+    total: 7000,
+    status: "pending",
+    placedAt: "2026-10-27T00:00:00.000Z",
+  };
   await POST({ json: async () => order });
   assert.deepEqual(persisted.items, [expected]);
+  failSave = true;
+  const failed = await POST({ json: async () => order });
+  assert.equal(failed.status, 500);
+  assert.ok(failed.error.includes("couldn't save your order"));
+  assert.ok(!failed.error.includes("Private database"));
   const changed = structuredClone(product);
   changed.colorVariants[1].image = "/new-tan.webp";
   const state = [[order], [changed], false, "order-1", null, null];
@@ -231,7 +506,21 @@ test("order persistence retains variant identifiers and the historical order ima
       useEffect() {},
     },
     "next/link": { default: "link" },
-    "lucide-react": Object.fromEntries(["Package", "ShoppingBag", "ChevronDown", "Clock", "Truck", "CheckCircle", "XCircle", "AlertCircle", "MapPin", "CreditCard", "User"].map((name) => [name, name])),
+    "lucide-react": Object.fromEntries(
+      [
+        "Package",
+        "ShoppingBag",
+        "ChevronDown",
+        "Clock",
+        "Truck",
+        "CheckCircle",
+        "XCircle",
+        "AlertCircle",
+        "MapPin",
+        "CreditCard",
+        "User",
+      ].map((name) => [name, name]),
+    ),
     "@/components/ui/image": { default: "image" },
     "@/components/ui/button": { Button: "button" },
     "@/store/auth-store": { useAuth: () => ({ user: { id: "customer" }, _hasHydrated: true }) },

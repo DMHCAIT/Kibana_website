@@ -57,6 +57,8 @@ export const orders = pgTable("orders", {
     .notNull()
     .default([]),
   total: integer("total").notNull().default(0),
+  couponCode: text("coupon_code").$type<"WELCOME10" | "B2G1">(),
+  couponDiscount: integer("coupon_discount").notNull().default(0),
   status: text("status")
     .$type<"pending" | "processing" | "shipped" | "delivered" | "cancelled">()
     .notNull()

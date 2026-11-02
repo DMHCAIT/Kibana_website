@@ -12,7 +12,8 @@ export async function POST(request: Request) {
       subtotal,
       shipping,
       codCharges,
-      firstOrderDiscount,
+      couponCode,
+      couponDiscount,
       onlinePaymentDiscount,
       total,
       paymentMethod,
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
       !Number.isFinite(subtotal) ||
       !Number.isFinite(shipping) ||
       !Number.isFinite(codCharges) ||
-      !Number.isFinite(firstOrderDiscount) ||
+      !Number.isFinite(couponDiscount) ||
       !Number.isFinite(onlinePaymentDiscount) ||
       !Number.isFinite(total)
     ) {
@@ -42,7 +43,8 @@ export async function POST(request: Request) {
       subtotal,
       shipping,
       codCharges,
-      firstOrderDiscount,
+      couponCode,
+      couponDiscount,
       onlinePaymentDiscount,
       total,
       paymentMethod,

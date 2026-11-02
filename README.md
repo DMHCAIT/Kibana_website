@@ -29,6 +29,56 @@ not overwrite the running development server's files. On Vercel (`VERCEL=1`),
 builds and runtime use `.next`, which the Vercel Next.js deployment adapter expects.
 Keep Vercel's Output Directory at the Next.js default (`.next`).
 
+## Shopping bag and checkout
+
+The announcement rotation always starts with **Buy 2 Get 1 sale is live on all
+products**, followed by **Get 10% off on first order.** Remaining configured
+announcements follow in their saved order. These two offers are pinned even
+when the announcement text comes from the database, without duplicating them
+if they are already in the configured text.
+
+The bag and checkout share a responsive Bag > Address > Payment progress tracker,
+Kibana's warm neutral palette, product cards, and detailed price summaries.
+Quantity and removal controls remain in the bag; **Edit bag** returns there from
+checkout. On mobile, the primary bag, address, and payment actions stay at the bottom,
+replacing the standard mobile navigation so the controls do not overlap.
+Online payments continue through the existing UPI and card payment components.
+Changing checkout steps resets the page to the top, including on mobile, so the
+next step never opens at the previous step's scroll position.
+On mobile, the step tracker uses three equal columns with labels beneath the
+icons so all steps remain visible on narrow screens.
+Payment cards use compact mobile padding, smaller selection indicators and
+corner icons to leave room for readable descriptions and unbroken savings badges.
+Order confirmation uses a compact card with a separate order reference and
+delivery/payment panels. Actions stack below 480px and use two columns on larger
+screens, preventing long button labels from overflowing.
+
+Checkout offers expand directly below **Apply a coupon** in a keyboard-accessible
+inline accordion. Only one coupon can
+be selected: B2G1 makes one lowest-priced unit free with at least three units in
+the bag; WELCOME10 takes 10% off the product subtotal for eligible first orders.
+No payment method is preselected. Bag and address totals exclude payment
+adjustments. At the payment step, choosing COD shows an extra ₹100 charge below
+that option and in the price details; choosing UPI or card shows a ₹100 prepaid
+discount below the chosen option and deducts it from the total. Returning to the
+bag or address step hides these adjustments until the payment step.
+The existing server-side validation and single
+device-local saved address are unchanged. This is a presentation upgrade, not
+a new address-book or payment backend. Order-saving errors keep the bag intact;
+online-payment save failures show the transaction reference for support.
+Confirmation emails use the same price-detail labels as checkout: Subtotal,
+Shipping, COD charges (only for COD), the applied coupon, Prepaid discount (when
+applicable), and Total payable. COD emails explain the extra charge and amount
+due on delivery; prepaid emails identify the savings already included. Delivery
+details and phone number are included below the breakdown.
+
+Before deploying coupon support against an existing database, run
+`npx tsx scripts/migrate-order-coupons.ts` with the target `DATABASE_URL` set
+(or configured in `.env.local`). This idempotent, additive migration creates
+`orders.coupon_code` and `orders.coupon_discount`, preserving existing orders.
+Order saving requires a configured database and reports failures instead of
+confirming an order that was not persisted.
+
 ## Variant-only product editing and purchasing
 
 The admin editor keeps only shared grouping information at product level. Add at

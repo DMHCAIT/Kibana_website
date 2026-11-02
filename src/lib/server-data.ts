@@ -632,6 +632,8 @@ export type AdminOrder = {
     variantId?: string;
   }[];
   total: number;
+  couponCode?: "WELCOME10" | "B2G1";
+  couponDiscount?: number;
   placedAt: string;
   status: "pending" | "processing" | "shipped" | "delivered" | "cancelled";
   shippingAddress?: string;
@@ -646,6 +648,8 @@ function rowToOrder(row: typeof ordersTable.$inferSelect): AdminOrder {
     user: row.user as AdminOrder["user"],
     items: (row.items as AdminOrder["items"]) ?? [],
     total: row.total,
+    couponCode: row.couponCode ?? undefined,
+    couponDiscount: row.couponDiscount,
     placedAt: row.placedAt.toISOString(),
     status: row.status as AdminOrder["status"],
     shippingAddress: row.shippingAddress ?? undefined,
@@ -693,6 +697,8 @@ export async function saveOrder(order: AdminOrder): Promise<void> {
     user: order.user,
     items: order.items,
     total: order.total,
+    couponCode: order.couponCode ?? null,
+    couponDiscount: order.couponDiscount ?? 0,
     status: order.status,
     shippingAddress: order.shippingAddress ?? null,
     paymentMethod: order.paymentMethod ?? null,
@@ -702,7 +708,7 @@ export async function saveOrder(order: AdminOrder): Promise<void> {
   };
 
   if (!hasDatabase) {
-    return; // Skip DB save in local mode
+    throw new Error("Database is not configured. The order could not be saved.");
   }
 
   await db.insert(ordersTable).values(row).onConflictDoUpdate({ target: ordersTable.id, set: row });

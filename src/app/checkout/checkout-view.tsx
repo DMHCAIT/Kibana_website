@@ -11,9 +11,14 @@ import {
   ChevronRight,
   Banknote,
   Smartphone,
-  ArrowLeft,
   Loader2,
+  TicketCheck,
+  ShieldCheck,
+  Truck,
+  Pencil,
 } from "lucide-react";
+import { CheckoutJourney } from "@/components/checkout/checkout-journey";
+import styles from "@/components/checkout/commerce.module.css";
 import { useCart, generateVariantId } from "@/store/cart-store";
 import { useAuth } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
@@ -22,6 +27,7 @@ import { getShopDisplayImage } from "@/lib/product-images";
 import { UPIPayment } from "@/components/payment/upi-payment";
 import { CardPayment } from "@/components/payment/card-payment";
 import { trackCheckout, trackPurchase } from "@/lib/analytics";
+import { getCouponDiscount, type CouponCode } from "@/lib/coupons";
 import {
   orderItemFromCart,
   selectedProductVariant,
@@ -43,7 +49,6 @@ type PaymentMethod = "cod" | "upi" | "card";
 type FirstOrderCheck = { userId: string; eligible: boolean } | { userId: string; error: true };
 
 const SAVED_ADDRESS_KEY = "kibana-saved-address";
-const STEPS = ["Order Summary", "Delivery Address", "Payment"] as const;
 type Step = 0 | 1 | 2;
 
 const INDIA_STATES = [
@@ -122,7 +127,7 @@ export function CheckoutView() {
 
   const [step, setStep] = useState<Step>(0);
   const [address, setAddress] = useState<Address>(emptyAddress());
-  const [payment, setPayment] = useState<PaymentMethod>("cod");
+  const [payment, setPayment] = useState<PaymentMethod | null>(null);
   const upiId = "";
   const [placing, setPlacing] = useState(false);
   const [errors, setErrors] = useState<Partial<Address>>({});
@@ -131,6 +136,12 @@ export function CheckoutView() {
   const placingRef = useRef(false);
   const [firstOrderCheck, setFirstOrderCheck] = useState<FirstOrderCheck | null>(null);
   const [firstOrderCheckAttempt, setFirstOrderCheckAttempt] = useState(0);
+  const [selectedCoupon, setSelectedCoupon] = useState<CouponCode | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [step]);
 
   // Load saved address on mount
   useEffect(() => {
@@ -171,6 +182,24 @@ export function CheckoutView() {
     currentFirstOrderCheck.eligible;
   const firstOrderCheckFailed =
     currentFirstOrderCheck !== null && "error" in currentFirstOrderCheck;
+  const unitCount = items.reduce((count, item) => count + item.quantity, 0);
+  const couponDiscount = getCouponDiscount(
+    selectedCoupon,
+    items.map((item) => ({
+      price: orderItemFromCart(item).price,
+      quantity: item.quantity,
+    })),
+    firstOrderEligible,
+  );
+
+  useEffect(() => {
+    if (
+      (selectedCoupon === "WELCOME10" && currentFirstOrderCheck && !firstOrderEligible) ||
+      (selectedCoupon === "B2G1" && unitCount < 3)
+    ) {
+      setSelectedCoupon(null);
+    }
+  }, [selectedCoupon, currentFirstOrderCheck, firstOrderEligible, unitCount]);
 
   // ⚡ Pricing Configuration
   const COD_CHARGES = 100; // COD charges added after discount
@@ -187,16 +216,14 @@ export function CheckoutView() {
       }, 0);
       const shipping = 0;
       const subtotalWithShipping = subtotal + shipping;
-      const firstOrderDiscount = firstOrderEligible ? Math.round(subtotal * 0.1) : 0;
       // Calculate charges based on payment method
       const codCharges = payment === "cod" ? COD_CHARGES : 0;
       const upiDiscount = payment === "upi" ? -ONLINE_DISCOUNT : 0;
       const cardDiscount = payment === "card" ? -ONLINE_DISCOUNT : 0;
-      const total =
-        subtotalWithShipping + codCharges + upiDiscount + cardDiscount - firstOrderDiscount;
+      const total = subtotalWithShipping + codCharges + upiDiscount + cardDiscount - couponDiscount;
       trackCheckout(items, total, user?.id);
     }
-  }, [step, items, payment, user?.id, unavailable, firstOrderEligible]);
+  }, [step, items, payment, user?.id, unavailable, couponDiscount]);
 
   if (unavailable) {
     return (
@@ -219,18 +246,16 @@ export function CheckoutView() {
   const shipping = 0;
   const subtotalWithShipping = subtotal + shipping;
   // Calculate charges based on payment method
-  const codCharges = payment === "cod" ? COD_CHARGES : 0;
-  const upiDiscount = payment === "upi" ? -ONLINE_DISCOUNT : 0;
-  const cardDiscount = payment === "card" ? -ONLINE_DISCOUNT : 0;
-  const firstOrderDiscount = firstOrderEligible ? Math.round(subtotal * 0.1) : 0;
-
-  const total = subtotalWithShipping + codCharges + upiDiscount + cardDiscount - firstOrderDiscount;
+  const codCharges = step === 2 && payment === "cod" ? COD_CHARGES : 0;
+  const upiDiscount = step === 2 && payment === "upi" ? -ONLINE_DISCOUNT : 0;
+  const cardDiscount = step === 2 && payment === "card" ? -ONLINE_DISCOUNT : 0;
+  const total = subtotalWithShipping + codCharges + upiDiscount + cardDiscount - couponDiscount;
 
   // ── Wait for cart to load ────────────────────────────────────────────────
   if (!mounted || isLoading) {
     return (
-      <section className="container py-16 md:py-24">
-        <div className="mx-auto flex max-w-md flex-col items-center text-center">
+      <section className={styles.page}>
+        <div className={`${styles.confirmation} flex flex-col items-center text-center`}>
           <div className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-muted">
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
@@ -246,47 +271,50 @@ export function CheckoutView() {
   // ── Order confirmed screen ────────────────────────────────────────────────
   if (orderId) {
     return (
-      <section className="container py-16 md:py-24">
-        <div className="mx-auto flex max-w-md flex-col items-center text-center">
-          <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
-            <Check className="h-8 w-8 text-emerald-700" />
+      <section className={`${styles.page} ${styles.confirmationPage}`}>
+        <div className={styles.confirmation}>
+          <span className={styles.confirmationCheck}>
+            <Check aria-hidden="true" />
           </span>
-          <h1 className="mt-5 font-display text-3xl">Order Placed!</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Thank you, <strong>{address.fullName}</strong>. Your order{" "}
-            <strong>#{orderId.slice(-8).toUpperCase()}</strong> has been confirmed.
+          <p className={styles.confirmationEyebrow}>A little joy is on its way</p>
+          <h1 className={styles.title}>It's in the bag.</h1>
+          <p className={styles.confirmationMessage}>
+            Thank you, <strong>{address.fullName}</strong>. Your order is confirmed.
           </p>
-          <div className="bg-card mt-6 w-full space-y-1 rounded-xl border border-border p-4 text-left text-sm">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">
-              Delivery to
-            </p>
-            <p className="font-medium">{address.fullName}</p>
-            <p className="text-muted-foreground">
-              {address.addressLine1}
-              {address.addressLine2 ? `, ${address.addressLine2}` : ""}
-            </p>
-            <p className="text-muted-foreground">
-              {address.city}, {address.state} – {address.pincode}
-            </p>
-            <p className="text-muted-foreground">📞 {address.phone}</p>
+          <p className={styles.confirmationReference}>Order #{orderId.slice(-8).toUpperCase()}</p>
+          <div className={styles.confirmationDetails}>
+            <div className={styles.confirmationDetail}>
+              <p className={styles.confirmationLabel}>
+                <MapPin size={14} aria-hidden="true" /> Delivery to
+              </p>
+              <p className="font-medium">{address.fullName}</p>
+              <p className="text-muted-foreground">
+                {address.addressLine1}
+                {address.addressLine2 ? `, ${address.addressLine2}` : ""}
+              </p>
+              <p className="text-muted-foreground">
+                {address.city}, {address.state} – {address.pincode}
+              </p>
+              <p className="text-muted-foreground">{address.phone}</p>
+            </div>
+            <div className={styles.confirmationDetail}>
+              <p className={styles.confirmationLabel}>
+                <CreditCard size={14} aria-hidden="true" /> Payment
+              </p>
+              <p className="font-medium capitalize">
+                {payment === "cod"
+                  ? "Cash on Delivery"
+                  : payment === "upi"
+                    ? "UPI"
+                    : "Debit / Credit Card"}
+              </p>
+            </div>
           </div>
-          <div className="bg-card mt-4 w-full rounded-xl border border-border p-4 text-left text-sm">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">
-              Payment
-            </p>
-            <p className="font-medium capitalize">
-              {payment === "cod"
-                ? "Cash on Delivery"
-                : payment === "upi"
-                  ? `UPI (${upiId})`
-                  : "Debit / Credit Card"}
-            </p>
-          </div>
-          <div className="mt-6 flex w-full gap-3">
-            <Button asChild variant="outline" className="flex-1">
-              <Link href="/">Back to Home</Link>
+          <div className={styles.confirmationActions}>
+            <Button asChild variant="outline">
+              <Link href="/orders">View My Orders</Link>
             </Button>
-            <Button asChild className="flex-1">
+            <Button asChild>
               <Link href="/shop">Continue Shopping</Link>
             </Button>
           </div>
@@ -341,29 +369,31 @@ export function CheckoutView() {
   // ── Place order ────────────────────────────────────────────────────────────
   async function placeOrder() {
     if (placingRef.current) return;
+    if (payment !== "cod") {
+      setCheckoutError("Choose a payment method and use its payment button to continue.");
+      return;
+    }
     if (!user) {
       openAuthModal("Please log in to place your order.");
       return;
     }
-    if (payment === "upi" && !/^[\w.\-]+@[\w]+$/.test(upiId)) {
-      alert("Please enter a valid UPI ID (e.g. name@upi).");
-      return;
-    }
     placingRef.current = true;
     setPlacing(true);
+    setCheckoutError(null);
     const id = `ORD-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
-    const paymentLabel =
-      payment === "cod" ? "Cash on Delivery" : payment === "upi" ? `UPI: ${upiId}` : "Card";
+    const paymentLabel = "Cash on Delivery";
     const shippingText = `${address.fullName}, ${address.addressLine1}${address.addressLine2 ? ", " + address.addressLine2 : ""}, ${address.city}, ${address.state} - ${address.pincode}, Phone: ${address.phone}`;
     const body = {
       id,
       user: { name: user.name, email: user.email, id: user.id },
       items: items.map(orderItemFromCart),
       total,
+      couponCode: selectedCoupon ?? undefined,
+      couponDiscount,
       status: "pending",
       shippingAddress: shippingText,
       paymentMethod: paymentLabel,
-      paymentStatus: payment === "cod" ? "pending" : "paid",
+      paymentStatus: "pending",
       placedAt: new Date().toISOString(),
     };
     try {
@@ -372,7 +402,13 @@ export function CheckoutView() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error("Failed to place order");
+      if (!res.ok) {
+        const contentType = res.headers.get("content-type");
+        const data = contentType?.includes("application/json")
+          ? ((await res.json()) as { error?: string })
+          : null;
+        throw new Error(data?.error || "We couldn't place your order. Please try again.");
+      }
 
       // Build item details for analytics tracking with complete variant information
       const itemDetails = items.map((i) => {
@@ -406,7 +442,8 @@ export function CheckoutView() {
           subtotal,
           shipping,
           codCharges,
-          firstOrderDiscount,
+          couponCode: selectedCoupon,
+          couponDiscount,
           onlinePaymentDiscount: Math.abs(upiDiscount + cardDiscount),
           total,
           paymentMethod: paymentLabel,
@@ -417,8 +454,11 @@ export function CheckoutView() {
 
       clearCart();
       setOrderId(id);
-    } catch {
-      alert("Something went wrong. Please try again.");
+    } catch (error) {
+      console.error("Failed to place order:", error);
+      setCheckoutError(
+        `${error instanceof Error ? error.message : "We couldn't place your order. Please try again."} Your bag has been kept.`,
+      );
     } finally {
       placingRef.current = false;
       setPlacing(false);
@@ -435,6 +475,7 @@ export function CheckoutView() {
 
     placingRef.current = true;
     setPlacing(true);
+    setCheckoutError(null);
     try {
       const id = `ORD-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
       const shippingText = `${address.fullName}, ${address.addressLine1}${address.addressLine2 ? ", " + address.addressLine2 : ""}, ${address.city}, ${address.state} - ${address.pincode}, Phone: ${address.phone}`;
@@ -444,6 +485,8 @@ export function CheckoutView() {
         user: { name: user.name, email: user.email, id: user.id },
         items: items.map(orderItemFromCart),
         total,
+        couponCode: selectedCoupon ?? undefined,
+        couponDiscount,
         status: "confirmed",
         shippingAddress: shippingText,
         paymentMethod: `UPI (${upiId})`,
@@ -475,7 +518,8 @@ export function CheckoutView() {
           subtotal,
           shipping,
           codCharges,
-          firstOrderDiscount,
+          couponCode: selectedCoupon,
+          couponDiscount,
           onlinePaymentDiscount: Math.abs(upiDiscount + cardDiscount),
           total,
           paymentMethod: `UPI (${upiId})`,
@@ -488,7 +532,7 @@ export function CheckoutView() {
       setOrderId(id);
     } catch (error) {
       console.error("Error saving order:", error);
-      alert(
+      setCheckoutError(
         "Payment received but the order could not be saved. Please contact support with Transaction ID: " +
           transactionId,
       );
@@ -508,6 +552,7 @@ export function CheckoutView() {
 
     placingRef.current = true;
     setPlacing(true);
+    setCheckoutError(null);
     try {
       const id = `ORD-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
       const shippingText = `${address.fullName}, ${address.addressLine1}${address.addressLine2 ? ", " + address.addressLine2 : ""}, ${address.city}, ${address.state} - ${address.pincode}, Phone: ${address.phone}`;
@@ -517,6 +562,8 @@ export function CheckoutView() {
         user: { name: user.name, email: user.email, id: user.id },
         items: items.map(orderItemFromCart),
         total,
+        couponCode: selectedCoupon ?? undefined,
+        couponDiscount,
         status: "confirmed",
         shippingAddress: shippingText,
         paymentMethod: "Debit / Credit Card",
@@ -548,7 +595,8 @@ export function CheckoutView() {
           subtotal,
           shipping,
           codCharges,
-          firstOrderDiscount,
+          couponCode: selectedCoupon,
+          couponDiscount,
           onlinePaymentDiscount: Math.abs(upiDiscount + cardDiscount),
           total,
           paymentMethod: "Debit / Credit Card",
@@ -561,7 +609,7 @@ export function CheckoutView() {
       setOrderId(id);
     } catch (error) {
       console.error("Error saving order:", error);
-      alert(
+      setCheckoutError(
         "Payment received but the order could not be saved. Please contact support with Payment ID: " +
           paymentId,
       );
@@ -572,64 +620,65 @@ export function CheckoutView() {
   }
 
   return (
-    <section className="min-h-screen overflow-x-hidden bg-background">
+    <section className={styles.page}>
       {placing && (
         <p role="status" className="border-b bg-muted px-5 py-3 text-center text-sm">
           Saving your order. Please do not close this page or pay again.
         </p>
       )}
-      {/* Header */}
-      <div className="bg-card sticky top-0 z-40 w-full border-b border-border shadow-sm">
-        <div className="container mx-auto max-w-[1600px] px-3 py-4 sm:px-5 lg:px-8">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              {step > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setStep((s) => (s - 1) as Step)}
-                  className="p-1 text-muted-foreground transition-colors hover:text-foreground"
-                  aria-label="Back"
-                >
-                  <ArrowLeft className="h-5 w-5" />
-                </button>
-              )}
-              <div>
-                <h1 className="font-display text-xl font-bold text-foreground md:text-2xl">
-                  Secure Checkout
-                </h1>
-                <p className="mt-0.5 text-xs text-muted-foreground">Your order is safe with us</p>
-              </div>
-            </div>
-            <div className="hidden text-right sm:block">
-              <p className="text-xs font-medium text-muted-foreground">TOTAL</p>
-              <p className="mt-1 text-2xl font-bold text-foreground md:text-3xl">
-                {formatINR(total)}
-              </p>
-            </div>
+      <CheckoutJourney step={step} onBack={placing ? undefined : setStep} />
+      <div className={styles.content}>
+        <div className={styles.intro}>
+          <div>
+            <p className={styles.eyebrow}>Thoughtfully chosen. Almost yours.</p>
+            <h1 className={styles.title}>
+              {step === 0
+                ? "A final look at your bag."
+                : step === 1
+                  ? "Where should we send it?"
+                  : "The finishing touch."}
+            </h1>
+            <p className={styles.description}>
+              {step === 0
+                ? `${unitCount} ${unitCount === 1 ? "item" : "items"} selected. Review your favourites before you continue.`
+                : step === 1
+                  ? "Add your delivery details. We'll take it from here."
+                  : "Choose how you'd like to pay for your new favourites."}
+            </p>
           </div>
-          <div className="mt-4">
-            <StepBar step={step} />
-          </div>
+          {step === 0 && (
+            <Link
+              href="/cart"
+              className="flex shrink-0 items-center gap-1.5 text-xs text-primary underline underline-offset-4"
+            >
+              <Pencil size={13} /> Edit bag
+            </Link>
+          )}
         </div>
-      </div>
-
-      <div className="container mx-auto max-w-[1600px] px-3 py-6 sm:px-5 md:py-8 lg:px-8">
-        <div className="grid w-full gap-6 lg:grid-cols-[1fr_380px]">
+        {checkoutError && (
+          <p
+            role="alert"
+            className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          >
+            {checkoutError}
+          </p>
+        )}
+        <div className={styles.grid}>
           {/* Left panel */}
           <div>
             {/* Step 0 – Order Summary */}
             {step === 0 && (
-              <div className="bg-card overflow-hidden rounded-xl border border-border shadow-sm transition-shadow hover:shadow-md">
-                <div className="flex items-center gap-3 border-b border-border bg-muted px-6 py-4">
+              <div className={styles.panel}>
+                <div className={styles.panelHeader}>
                   <div className="rounded-lg bg-primary/10 p-2">
                     <ShoppingBag className="h-5 w-5 text-primary" />
                   </div>
                   <div>
                     <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-                      Your Items
+                      Your bag
                     </h2>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      {items.length} item{items.length !== 1 ? "s" : ""} in cart
+                      {unitCount} item{unitCount !== 1 ? "s" : ""} selected
                     </p>
                   </div>
                 </div>
@@ -644,24 +693,22 @@ export function CheckoutView() {
                     return (
                       <li
                         key={variantId} // Use variantId as key - this uniquely identifies each variant (same pattern as wishlist and cart)
-                        className="flex items-start gap-4 px-6 py-4 transition-colors hover:bg-slate-50/50"
+                        className={styles.bagItem}
                       >
-                        <div className="relative h-20 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+                        <div className={styles.productImage}>
                           <Image
                             src={displayImage}
                             alt={displayName}
                             fill
-                            sizes="64px"
+                            sizes="(max-width: 767px) 86px, 112px"
                             className="object-cover"
                           />
                         </div>
                         <div className="min-w-0 flex-1 py-1">
-                          <p className="text-sm font-semibold text-slate-900">{displayName}</p>
-                          <p className="mt-1 text-xs capitalize text-slate-500">
-                            {product.category.replace("-", " ")}
-                          </p>
-                          <div className="mt-2 flex items-center gap-3">
-                            <span className="rounded bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                          <p className={styles.itemName}>{displayName}</p>
+                          <p className={styles.itemMeta}>{product.category.replace("-", " ")}</p>
+                          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                            <span className="rounded-md border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs text-stone-600">
                               Qty: {quantity}
                             </span>
                             <p className="text-sm font-bold text-slate-900">
@@ -673,7 +720,11 @@ export function CheckoutView() {
                     );
                   })}
                 </ul>
-                <div className="border-t border-border bg-muted px-6 py-4">
+                <div className={styles.actionArea}>
+                  <div className={styles.mobileTotal}>
+                    <span>Total payable</span>
+                    <strong>{formatINR(total)}</strong>
+                  </div>
                   {user && !currentFirstOrderCheck && (
                     <p role="status" className="mb-3 text-sm text-muted-foreground">
                       Checking first-order offer...
@@ -698,7 +749,7 @@ export function CheckoutView() {
                   )}
                   <Button
                     size="lg"
-                    className="w-full rounded-lg bg-primary font-semibold text-white hover:bg-primary/90"
+                    className={`${styles.action} w-full`}
                     onClick={() => {
                       if (!user) {
                         openAuthModal("Please log in to proceed to checkout.");
@@ -708,7 +759,7 @@ export function CheckoutView() {
                     }}
                     disabled={!!user && (!currentFirstOrderCheck || firstOrderCheckFailed)}
                   >
-                    Proceed to Address <ChevronRight className="ml-2 h-4 w-4" />
+                    Add delivery address <ChevronRight className="ml-2 h-4 w-4" />
                   </Button>
                 </div>
               </div>
@@ -716,8 +767,8 @@ export function CheckoutView() {
 
             {/* Step 1 – Delivery Address */}
             {step === 1 && (
-              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                <div className="flex items-center gap-3 border-b border-slate-200 bg-gradient-to-r from-slate-50 to-white px-6 py-4">
+              <div className={styles.panel}>
+                <div className={styles.panelHeader}>
                   <div className="rounded-lg bg-blue-50 p-2">
                     <MapPin className="h-5 w-5 text-blue-600" />
                   </div>
@@ -730,7 +781,11 @@ export function CheckoutView() {
                     </p>
                   </div>
                 </div>
-                <div className="space-y-5 px-6 py-6">
+                <div className="space-y-5 px-5 py-6 sm:px-6">
+                  <p className="rounded-lg bg-stone-50 px-4 py-3 text-xs text-stone-500">
+                    If you've saved an address on this device, it's filled in below. Review your
+                    details before continuing.
+                  </p>
                   <div className="grid gap-5 sm:grid-cols-2">
                     <Field label="Full Name *" error={errors.fullName}>
                       <input
@@ -834,10 +889,14 @@ export function CheckoutView() {
                     </Field>
                   </div>
                 </div>
-                <div className="border-t border-slate-200 bg-gradient-to-r from-slate-50 to-white px-6 py-4">
+                <div className={styles.actionArea}>
+                  <div className={styles.mobileTotal}>
+                    <span>Total payable</span>
+                    <strong>{formatINR(total)}</strong>
+                  </div>
                   <Button
                     size="lg"
-                    className="w-full rounded-lg bg-slate-900 font-semibold text-white hover:bg-slate-800"
+                    className={`${styles.action} w-full`}
                     onClick={handleContinueToPayment}
                   >
                     Continue to Payment <ChevronRight className="ml-2 h-4 w-4" />
@@ -848,8 +907,8 @@ export function CheckoutView() {
 
             {/* Step 2 – Payment */}
             {step === 2 && (
-              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                <div className="flex items-center gap-3 border-b border-slate-200 bg-gradient-to-r from-slate-50 to-white px-6 py-4">
+              <div className={styles.panel}>
+                <div className={styles.panelHeader}>
                   <div className="rounded-lg bg-purple-50 p-2">
                     <CreditCard className="h-5 w-5 text-purple-600" />
                   </div>
@@ -862,7 +921,25 @@ export function CheckoutView() {
                     </p>
                   </div>
                 </div>
-                <div className="space-y-4 px-6 py-6">
+                <div className={styles.paymentBody}>
+                  <div className={styles.addressPreview}>
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <p className="flex items-center gap-2 font-semibold">
+                        <MapPin size={14} /> Deliver to {address.fullName}
+                      </p>
+                      <button
+                        type="button"
+                        className="text-xs text-primary underline"
+                        onClick={() => setStep(1)}
+                        disabled={placing}
+                      >
+                        Change
+                      </button>
+                    </div>
+                    <p className="text-stone-500">
+                      {address.addressLine1}, {address.city}, {address.state} - {address.pincode}
+                    </p>
+                  </div>
                   {/* COD */}
                   <div>
                     <PaymentOption
@@ -872,7 +949,17 @@ export function CheckoutView() {
                       icon={<Banknote className="h-6 w-6 text-accent" />}
                       title="Cash on Delivery"
                       subtitle="Pay when your order arrives at your doorstep"
+                      disabled={placing}
                     />
+                    {payment === "cod" && (
+                      <p role="status" className={styles.codNotice}>
+                        <Banknote size={16} aria-hidden="true" />
+                        <span>
+                          <strong>Extra {formatINR(COD_CHARGES)} for COD</strong>A cash-handling
+                          charge is added to your total.
+                        </span>
+                      </p>
+                    )}
                   </div>
 
                   {/* UPI */}
@@ -884,19 +971,32 @@ export function CheckoutView() {
                       icon={<Smartphone className="h-6 w-6 text-primary" />}
                       title="UPI Payment"
                       subtitle="Pay instantly using GPay, PhonePe, Paytm, BHIM"
+                      badge={`Save ${formatINR(ONLINE_DISCOUNT)}`}
+                      disabled={placing}
                     />
                     {payment === "upi" && (
-                      <div className="ml-14 mt-4 space-y-3">
-                        <UPIPayment
-                          amount={total}
-                          upiId=""
-                          email={user?.email || ""}
-                          phone={address.phone || user?.phone || ""}
-                          onSuccess={handleUPISuccess}
-                          onError={(error) => alert(`UPI Payment Error: ${error}`)}
-                          disabled={!user || placing}
-                        />
-                      </div>
+                      <>
+                        <p role="status" className={styles.prepaidNotice}>
+                          <TicketCheck size={16} aria-hidden="true" />
+                          <span>
+                            <strong>{formatINR(ONLINE_DISCOUNT)} off all prepaid payments</strong>
+                            Your prepaid discount is applied to the total.
+                          </span>
+                        </p>
+                        <div className={`${styles.onlinePayment} mt-4 space-y-3 sm:ml-14`}>
+                          <UPIPayment
+                            amount={total}
+                            upiId=""
+                            email={user?.email || ""}
+                            phone={address.phone || user?.phone || ""}
+                            onSuccess={handleUPISuccess}
+                            onError={(error) =>
+                              setCheckoutError(`UPI payment couldn't be completed: ${error}`)
+                            }
+                            disabled={!user || placing}
+                          />
+                        </div>
+                      </>
                     )}
                   </div>
 
@@ -909,27 +1009,44 @@ export function CheckoutView() {
                       icon={<CreditCard className="h-6 w-6 text-purple-600" />}
                       title="Debit / Credit Card"
                       subtitle="Visa, Mastercard, RuPay - Secure & PCI Compliant"
+                      badge={`Save ${formatINR(ONLINE_DISCOUNT)}`}
+                      disabled={placing}
                     />
                     {payment === "card" && (
-                      <div className="ml-14 mt-4 space-y-3">
-                        <CardPayment
-                          amount={total}
-                          email={user?.email || ""}
-                          name={address.fullName || user?.name || ""}
-                          phone={address.phone || user?.phone || ""}
-                          onSuccess={handleCardSuccess}
-                          onError={(error) => alert(`Card Payment Error: ${error}`)}
-                          disabled={!user || placing}
-                        />
-                      </div>
+                      <>
+                        <p role="status" className={styles.prepaidNotice}>
+                          <TicketCheck size={16} aria-hidden="true" />
+                          <span>
+                            <strong>{formatINR(ONLINE_DISCOUNT)} off all prepaid payments</strong>
+                            Your prepaid discount is applied to the total.
+                          </span>
+                        </p>
+                        <div className={`${styles.onlinePayment} mt-4 space-y-3 sm:ml-14`}>
+                          <CardPayment
+                            amount={total}
+                            email={user?.email || ""}
+                            name={address.fullName || user?.name || ""}
+                            phone={address.phone || user?.phone || ""}
+                            onSuccess={handleCardSuccess}
+                            onError={(error) =>
+                              setCheckoutError(`Card payment couldn't be completed: ${error}`)
+                            }
+                            disabled={!user || placing}
+                          />
+                        </div>
+                      </>
                     )}
                   </div>
                 </div>
-                {payment !== "card" && (
-                  <div className="border-t border-slate-200 bg-gradient-to-r from-slate-50 to-white px-6 py-4">
+                {payment === "cod" && (
+                  <div className={styles.actionArea}>
+                    <div className={styles.mobileTotal}>
+                      <span>Total payable</span>
+                      <strong>{formatINR(total)}</strong>
+                    </div>
                     <Button
                       size="lg"
-                      className="w-full rounded-lg bg-slate-900 font-semibold text-white hover:bg-slate-800"
+                      className={`${styles.action} w-full`}
                       onClick={placeOrder}
                       disabled={placing}
                     >
@@ -947,27 +1064,152 @@ export function CheckoutView() {
                     </Button>
                   </div>
                 )}
-                {payment === "card" && (
+                {payment && payment !== "cod" && (
                   <div className="border-t border-slate-200 bg-blue-50/50 px-6 py-4 text-center">
                     <p className="text-xs text-slate-600">
                       ✓ Click the payment button above to complete your purchase securely
                     </p>
                   </div>
                 )}
+                {!payment && (
+                  <p className={styles.paymentHint}>
+                    Select a payment method to see your final total and continue.
+                  </p>
+                )}
               </div>
             )}
           </div>
 
           {/* Right panel – Order summary */}
-          <aside className="bg-card h-fit rounded-xl border border-border p-6 shadow-sm lg:sticky lg:top-28">
-            <div className="mb-4 flex items-center gap-2">
+          <aside className={styles.summary}>
+            <div className={`${styles.summaryTitle} flex items-center gap-2`}>
               <div className="rounded-lg bg-primary/10 p-1.5">
                 <ShoppingBag className="h-4 w-4 text-primary" />
               </div>
               <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-                Order Summary
+                Price details
               </h2>
             </div>
+
+            <details className={styles.couponAccordion}>
+              <summary
+                className={styles.couponTrigger}
+                onClick={(event) => {
+                  if (placing) event.preventDefault();
+                }}
+                aria-disabled={placing}
+              >
+                <TicketCheck size={20} className="shrink-0 text-primary" />
+                <span className="flex-1">
+                  <strong>{selectedCoupon ? `${selectedCoupon} applied` : "Apply a coupon"}</strong>
+                  <small>
+                    {selectedCoupon
+                      ? `You're saving ${formatINR(couponDiscount)}`
+                      : "Choose the offer that's right for you"}
+                  </small>
+                </span>
+                <ChevronRight size={16} />
+              </summary>
+              <fieldset disabled={placing} className={styles.couponOptions}>
+                <legend className="sr-only">Available coupons</legend>
+                <p className={styles.couponHint}>
+                  A little extra, for you. Choose one offer per order.
+                </p>
+                <section aria-label="Available coupons" className="space-y-3">
+                  <button
+                    type="button"
+                    aria-pressed={selectedCoupon === "B2G1"}
+                    disabled={unitCount < 3}
+                    onClick={() =>
+                      setSelectedCoupon((current) => (current === "B2G1" ? null : "B2G1"))
+                    }
+                    className={styles.couponCard}
+                  >
+                    <span className="flex items-start justify-between gap-3">
+                      <span>
+                        <span className="block text-sm font-bold text-slate-900">
+                          Buy 2, Get 1 Free
+                        </span>
+                        <span className="mt-1 block text-xs text-slate-600">
+                          Add 3 items and the lowest-priced one is on us.
+                        </span>
+                        <span className="mt-2 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold tracking-wide text-slate-700">
+                          B2G1
+                        </span>
+                      </span>
+                      <TicketCheck
+                        className={`mt-0.5 h-5 w-5 shrink-0 ${
+                          selectedCoupon === "B2G1" ? "text-emerald-600" : "text-slate-400"
+                        }`}
+                      />
+                    </span>
+                    {unitCount < 3 && (
+                      <span className="mt-2 block text-xs font-medium text-amber-700">
+                        Add {3 - unitCount} more {3 - unitCount === 1 ? "item" : "items"} to unlock.
+                      </span>
+                    )}
+                  </button>
+
+                  {firstOrderEligible ? (
+                    <button
+                      type="button"
+                      aria-pressed={selectedCoupon === "WELCOME10"}
+                      onClick={() =>
+                        setSelectedCoupon((current) =>
+                          current === "WELCOME10" ? null : "WELCOME10",
+                        )
+                      }
+                      className={styles.couponCard}
+                    >
+                      <span className="flex items-start justify-between gap-3">
+                        <span>
+                          <span className="block text-sm font-bold text-slate-900">
+                            A welcome gift: 10% off
+                          </span>
+                          <span className="mt-1 block text-xs text-slate-600">
+                            Your first-order offer, just for you.
+                          </span>
+                          <span className="mt-2 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold tracking-wide text-slate-700">
+                            WELCOME10
+                          </span>
+                        </span>
+                        <TicketCheck
+                          className={`mt-0.5 h-5 w-5 shrink-0 ${
+                            selectedCoupon === "WELCOME10" ? "text-emerald-600" : "text-slate-400"
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  ) : user && currentFirstOrderCheck && !firstOrderCheckFailed ? (
+                    <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                      The first-order welcome offer isn’t available for this account.
+                    </p>
+                  ) : user && firstOrderCheckFailed ? (
+                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      Sign-in offers are unavailable until we can verify your order history.
+                    </p>
+                  ) : user ? (
+                    <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                      Checking your first-order offer…
+                    </p>
+                  ) : (
+                    <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                      Log in to see whether you qualify for our first-order welcome offer.
+                    </p>
+                  )}
+                </section>
+                <p className={styles.couponHint}>
+                  Select an applied offer again to remove it. Choosing another replaces it.
+                </p>
+              </fieldset>
+            </details>
+
+            {couponDiscount > 0 && (
+              <p role="status" className={styles.savings}>
+                <TicketCheck size={14} className="mr-1 inline" /> Lovely choice. You saved{" "}
+                {formatINR(couponDiscount)} with {selectedCoupon}.
+              </p>
+            )}
 
             {step >= 1 && (
               <>
@@ -1015,7 +1257,7 @@ export function CheckoutView() {
               </>
             )}
 
-            <div className="mb-4 space-y-3">
+            <dl className={`${styles.priceDetails} mb-4 space-y-3`}>
               <div className="flex items-center justify-between text-sm">
                 <dt className="text-muted-foreground">Subtotal</dt>
                 <dd className="font-medium text-foreground">{formatINR(subtotal)}</dd>
@@ -1028,35 +1270,36 @@ export function CheckoutView() {
               </div>
               {codCharges > 0 && (
                 <div className="flex items-center justify-between text-sm">
-                  <dt className="text-muted-foreground">COD Charges</dt>
+                  <dt className="text-muted-foreground">COD charges</dt>
                   <dd className="font-medium text-foreground">{formatINR(codCharges)}</dd>
                 </div>
               )}
-              {firstOrderDiscount > 0 && (
+              {couponDiscount > 0 && selectedCoupon && (
                 <div className="flex items-center justify-between text-sm">
-                  <dt className="text-muted-foreground">First Order Discount (10%)</dt>
-                  <dd className="font-medium text-emerald-600">{formatINR(-firstOrderDiscount)}</dd>
+                  <dt className="text-muted-foreground">Coupon ({selectedCoupon})</dt>
+                  <dd className="font-medium text-emerald-600">{formatINR(-couponDiscount)}</dd>
                 </div>
               )}
-              {upiDiscount < 0 && (
+              {upiDiscount + cardDiscount < 0 && (
                 <div className="flex items-center justify-between text-sm">
-                  <dt className="text-muted-foreground">UPI Discount</dt>
-                  <dd className="font-medium text-emerald-600">{formatINR(upiDiscount)}</dd>
+                  <dt className="text-muted-foreground">Prepaid discount</dt>
+                  <dd className="font-medium text-emerald-600">
+                    {formatINR(upiDiscount + cardDiscount)}
+                  </dd>
                 </div>
               )}
-              {cardDiscount < 0 && (
-                <div className="flex items-center justify-between text-sm">
-                  <dt className="text-muted-foreground">Online Payment Discount</dt>
-                  <dd className="font-medium text-emerald-600">{formatINR(cardDiscount)}</dd>
-                </div>
-              )}
-            </div>
+            </dl>
 
             <div className="mb-4 border-t border-border pt-4">
               <div className="flex items-center justify-between text-lg">
-                <dt className="font-bold text-foreground">Total</dt>
-                <dd className="text-xl font-bold text-foreground">{formatINR(total)}</dd>
+                <span className="text-sm font-semibold text-foreground">Total payable</span>
+                <strong className="text-xl font-bold text-foreground">{formatINR(total)}</strong>
               </div>
+              <p className="mt-1 text-[10px] text-stone-400">
+                {step === 2 && payment
+                  ? "Including all applicable charges"
+                  : "Payment adjustments appear after you choose a payment method."}
+              </p>
             </div>
 
             {step >= 1 && address.fullName && (
@@ -1087,6 +1330,17 @@ export function CheckoutView() {
             )}
           </aside>
         </div>
+        <div className={styles.trust}>
+          <span>
+            <ShieldCheck size={15} /> Secure payments
+          </span>
+          <span>
+            <Truck size={15} /> Complimentary shipping
+          </span>
+          <span>
+            <ShoppingBag size={15} /> Thoughtfully made for you
+          </span>
+        </div>
       </div>
     </section>
   );
@@ -1108,11 +1362,17 @@ function Field({
 }) {
   return (
     <div>
-      <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-foreground">
-        {label}
+      <label className="block">
+        <span className="mb-2 block text-xs font-semibold tracking-wide text-foreground">
+          {label}
+        </span>
+        {children}
       </label>
-      {children}
-      {error && <p className="mt-1.5 text-xs font-semibold text-red-600">✕ {error}</p>}
+      {error && (
+        <p role="alert" className="mt-1.5 text-xs font-semibold text-red-600">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -1124,6 +1384,8 @@ function PaymentOption({
   icon,
   title,
   subtitle,
+  badge,
+  disabled,
 }: {
   id: string;
   selected: boolean;
@@ -1131,19 +1393,19 @@ function PaymentOption({
   icon: React.ReactNode;
   title: string;
   subtitle: string;
+  badge?: string;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
+      aria-pressed={selected}
+      disabled={disabled}
       onClick={onSelect}
-      className={`group flex w-full items-start gap-4 rounded-lg border-2 px-5 py-4 text-left transition-all ${
-        selected
-          ? "border-primary bg-muted shadow-md"
-          : "bg-card border-border hover:border-primary hover:shadow-sm"
-      }`}
+      className={styles.paymentOption}
     >
       <div
-        className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all ${
+        className={`${styles.paymentRadio} ${
           selected
             ? "border-primary bg-primary"
             : "bg-card border-border group-hover:border-primary"
@@ -1151,47 +1413,14 @@ function PaymentOption({
       >
         {selected && <div className="bg-card h-2 w-2 rounded-full" />}
       </div>
-      <div className="flex-1">
-        <p className={`text-sm font-bold ${selected ? "text-foreground" : "text-foreground"}`}>
-          {title}
-        </p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
+      <div className={styles.paymentContent}>
+        <p className={styles.paymentTitle}>{title}</p>
+        <p className={styles.paymentSubtitle}>{subtitle}</p>
+        {badge && <span className={styles.paymentBadge}>{badge}</span>}
       </div>
-      <div className="mt-1 text-xl">{icon}</div>
+      <div className={styles.paymentIcon} aria-hidden="true">
+        {icon}
+      </div>
     </button>
-  );
-}
-
-function StepBar({ step }: { step: number }) {
-  return (
-    <div className="flex items-center gap-0">
-      {STEPS.map((label, i) => (
-        <div key={label} className="flex flex-1 items-center last:flex-none">
-          <div className="flex flex-col items-center">
-            <div
-              className={`flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold shadow-sm transition-all ${
-                i < step
-                  ? "bg-accent text-white"
-                  : i === step
-                    ? "bg-primary text-white ring-2 ring-primary ring-offset-2"
-                    : "bg-muted text-muted-foreground"
-              }`}
-            >
-              {i < step ? <Check className="h-5 w-5" /> : i + 1}
-            </div>
-            <span
-              className={`mt-2 text-xs font-bold tracking-wider ${i === step ? "text-foreground" : i < step ? "text-accent" : "text-muted-foreground"}`}
-            >
-              {label}
-            </span>
-          </div>
-          {i < STEPS.length - 1 && (
-            <div
-              className={`mx-2 mb-4 h-1 flex-1 rounded-full transition-all ${i < step ? "bg-emerald-600" : "bg-slate-200"}`}
-            />
-          )}
-        </div>
-      ))}
-    </div>
   );
 }

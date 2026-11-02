@@ -21,15 +21,16 @@ import { useAuth } from "@/store/auth-store";
 import { SHOP_CATEGORIES } from "@/lib/shop-categories";
 import { cn } from "@/lib/utils";
 
+const PRIORITY_ANNOUNCEMENTS = [
+  "Buy 2 Get 1 sale is live on all products",
+  "Get 10% off on first order.",
+];
 const DEFAULT_ANNOUNCEMENTS = [
   "100% PREMIUM VEGAN LEATHER",
   "DELIVERY WITHIN 4 DAYS ACROSS INDIA",
   "PAY ONLINE, GET ₹100 OFF AUTOMATICALLY",
   "RATED 4.7★ BY 112 CUSTOMERS",
 ];
-const LEGACY_ANNOUNCEMENT =
-  "UPTO 60% OFF ON SELECTED STYLES · 100% PREMIUM VEGAN LEATHER · FREE SHIPPING ON ORDERS ABOVE ₹999";
-
 const secondaryMenu = [
   { label: "Shop All", href: "/shop" },
   { label: "Our Story", href: "/about" },
@@ -38,13 +39,25 @@ const secondaryMenu = [
 ];
 
 function AnnouncementBar({ text }: { text?: string }) {
-  const announcementText = text === LEGACY_ANNOUNCEMENT ? undefined : text;
-  const phrases = announcementText
-    ? announcementText
-        .split("·")
-        .map((s) => s.trim())
-        .filter(Boolean)
-    : DEFAULT_ANNOUNCEMENTS;
+  const configuredPhrases = text
+    ?.split("·")
+    .map((phrase) => phrase.trim())
+    .filter(Boolean);
+  const hasLegacyShippingMessage = configuredPhrases?.some((phrase) =>
+    /free shipping(?: on orders)? above\s*₹?\s*999/i.test(phrase),
+  );
+  const remainingPhrases =
+    configuredPhrases?.length && !hasLegacyShippingMessage
+      ? configuredPhrases
+      : DEFAULT_ANNOUNCEMENTS;
+  const normalize = (phrase: string) => phrase.toLowerCase().replace(/\.+$/, "").trim();
+  const phrases = [
+    ...PRIORITY_ANNOUNCEMENTS,
+    ...remainingPhrases.filter(
+      (phrase) =>
+        !PRIORITY_ANNOUNCEMENTS.some((priority) => normalize(priority) === normalize(phrase)),
+    ),
+  ];
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
