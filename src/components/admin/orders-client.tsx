@@ -12,6 +12,9 @@ import {
   Search,
   X,
   Package,
+  Download,
+  FileText,
+  Loader2,
 } from "lucide-react";
 import { ResponsiveImage } from "@/components/ui/responsive-image";
 import type { AdminOrder } from "@/lib/server-data";
@@ -70,6 +73,8 @@ export function OrdersClient({ orders: initialOrders, initialStatus }: Props) {
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [downloadingIds, setDownloadingIds] = useState<string[]>([]);
+  const [invoiceError, setInvoiceError] = useState<string | null>(null);
 
   const filtered = orders
     .filter((o) => activeTab === "all" || o.status === activeTab)
@@ -105,6 +110,44 @@ export function OrdersClient({ orders: initialOrders, initialStatus }: Props) {
       }
     } finally {
       setUpdatingId(null);
+    }
+  }
+
+  async function downloadInvoice(orderId: string) {
+    setInvoiceError(null);
+    setDownloadingIds((prev) => [...prev, orderId]);
+    try {
+      const res = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}/invoice`);
+      if (!res.ok) {
+        throw new Error(
+          res.status === 401
+            ? "Your admin session has expired. Please sign in again."
+            : res.status === 404
+              ? "This order was not found. Please refresh the orders page."
+              : "Could not download the invoice. Please try again.",
+        );
+      }
+      if (res.headers.get("Content-Type")?.split(";")[0] !== "application/pdf") {
+        throw new Error("The server did not return an invoice PDF. Please refresh and try again.");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download =
+        res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "invoice.pdf";
+      try {
+        document.body.appendChild(link);
+        link.click();
+      } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (error) {
+      console.error("Invoice download failed:", error);
+      setInvoiceError(error instanceof Error ? error.message : "Could not download the invoice.");
+    } finally {
+      setDownloadingIds((prev) => prev.filter((id) => id !== orderId));
     }
   }
 
@@ -160,6 +203,14 @@ export function OrdersClient({ orders: initialOrders, initialStatus }: Props) {
       </div>
 
       {/* Orders list */}
+      {invoiceError && (
+        <p
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {invoiceError}
+        </p>
+      )}
       <div className="space-y-3">
         {filtered.map((order) => {
           const cfg = getStatusCfg(order.status);
@@ -179,7 +230,7 @@ export function OrdersClient({ orders: initialOrders, initialStatus }: Props) {
               className="overflow-hidden rounded-2xl border border-gray-200 bg-white"
             >
               {/* Row */}
-              <div className="flex items-center gap-4 px-5 py-4">
+              <div className="flex flex-wrap items-center gap-4 px-5 py-4">
                 {/* Status badge */}
                 <div className="shrink-0">
                   <span
@@ -232,6 +283,24 @@ export function OrdersClient({ orders: initialOrders, initialStatus }: Props) {
                     ))}
                   </select>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => downloadInvoice(order.id)}
+                  disabled={downloadingIds.includes(order.id)}
+                  aria-label={`Download invoice for order ${order.id}`}
+                  title="Download a two-page PDF: packing slip and order invoice"
+                  aria-busy={downloadingIds.includes(order.id)}
+                  className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white shadow-sm transition-colors hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {downloadingIds.includes(order.id) ? (
+                    <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <FileText size={15} aria-hidden="true" />
+                  )}
+                  {downloadingIds.includes(order.id) ? "Preparing PDF..." : "Download Invoice"}
+                  {!downloadingIds.includes(order.id) && <Download size={13} aria-hidden="true" />}
+                </button>
 
                 {/* Expand */}
                 <button

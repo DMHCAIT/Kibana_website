@@ -659,6 +659,14 @@ function rowToOrder(row: typeof ordersTable.$inferSelect): AdminOrder {
   };
 }
 
+export async function getOrderById(id: string): Promise<AdminOrder | null> {
+  if (!hasDatabase) {
+    throw new Error("Database is not configured. The order could not be loaded.");
+  }
+  const [row] = await db.select().from(ordersTable).where(eq(ordersTable.id, id)).limit(1);
+  return row ? rowToOrder(row) : null;
+}
+
 export async function getOrders(): Promise<AdminOrder[]> {
   // Check cache first (30 second TTL for frequently changing data)
   const cached = getCached("orders");
