@@ -29,13 +29,21 @@ not overwrite the running development server's files. On Vercel (`VERCEL=1`),
 builds and runtime use `.next`, which the Vercel Next.js deployment adapter expects.
 Keep Vercel's Output Directory at the Next.js default (`.next`).
 
+Next.js may report a slow-filesystem benchmark during development on Windows.
+This is a local disk-performance notice, not an application error. If it persists,
+use a fast local checkout outside network or sync-managed folders; do not disable
+security software to suppress the notice.
+
+The homepage hero uses a responsive `picture` with Next.js-optimized image sources:
+mobile artwork below 640px and desktop artwork from 640px. A single eager,
+high-priority image avoids downloading and measuring a hidden duplicate banner.
+
 ## Shopping bag and checkout
 
-The announcement rotation always starts with **Buy 2 Get 1 sale is live on all
-products**, followed by **Get 10% off on first order.** Remaining configured
-announcements follow in their saved order. These two offers are pinned even
-when the announcement text comes from the database, without duplicating them
-if they are already in the configured text.
+The announcement rotation always starts with **Get 10% off on first order.**
+Remaining configured announcements follow in their saved order. The first-order
+offer is pinned even when the announcement text comes from the database, without
+duplicating it, and obsolete Buy 2 Get 1 announcements are filtered out.
 
 The bag and checkout share a responsive Bag > Address > Payment progress tracker,
 Kibana's warm neutral palette, product cards, and detailed price summaries.
@@ -54,9 +62,7 @@ delivery/payment panels. Actions stack below 480px and use two columns on larger
 screens, preventing long button labels from overflowing.
 
 Checkout offers expand directly below **Apply a coupon** in a keyboard-accessible
-inline accordion. Only one coupon can
-be selected: B2G1 makes one lowest-priced unit free with at least three units in
-the bag; WELCOME10 takes 10% off the product subtotal for eligible first orders.
+inline accordion. WELCOME10 takes 10% off the product subtotal for eligible first orders.
 No payment method is preselected. Bag and address totals exclude payment
 adjustments. At the payment step, choosing COD shows an extra ₹100 charge below
 that option and in the price details; choosing UPI or card shows a ₹100 prepaid

@@ -1,4 +1,4 @@
-export type CouponCode = "WELCOME10" | "B2G1";
+export type CouponCode = "WELCOME10";
 
 export type CouponItem = {
   price: number;
@@ -10,7 +10,7 @@ export function getCouponDiscount(
   items: CouponItem[],
   isFirstOrder: boolean,
 ): number {
-  if (!code) return 0;
+  if (code !== "WELCOME10" || !isFirstOrder) return 0;
 
   const validItems = items.filter(
     (item) =>
@@ -21,12 +21,5 @@ export function getCouponDiscount(
   );
   const subtotal = validItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
-  if (code === "WELCOME10") {
-    return isFirstOrder ? Math.round(subtotal * 0.1) : 0;
-  }
-
-  const unitCount = validItems.reduce((sum, item) => sum + item.quantity, 0);
-  if (unitCount < 3) return 0;
-
-  return Math.min(...validItems.map((item) => item.price));
+  return Math.round(subtotal * 0.1);
 }

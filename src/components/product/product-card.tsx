@@ -135,7 +135,7 @@ export function ProductCard({
             }
             className={cn(
               "object-cover",
-              "duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] transition-[opacity,transform] group-hover:scale-[1.06]",
+              "transition-[opacity,transform] [transition-duration:1200ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.06]",
               hoverImage && "group-hover:opacity-0",
             )}
           />
@@ -153,7 +153,7 @@ export function ProductCard({
               }
               className={cn(
                 "object-cover",
-                "duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] scale-[1.04] opacity-0 transition-[opacity,transform] group-hover:scale-100 group-hover:opacity-100",
+                "scale-[1.04] opacity-0 transition-[opacity,transform] [transition-duration:1200ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] group-hover:scale-100 group-hover:opacity-100",
               )}
             />
           )}

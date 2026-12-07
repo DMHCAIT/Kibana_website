@@ -78,7 +78,7 @@ function TileCard({ tile }: { tile: Tile }) {
             loop
             playsInline
             preload="none"
-            className="duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] absolute inset-0 h-full w-full object-cover transition-transform group-hover:scale-[1.06]"
+            className="absolute inset-0 h-full w-full object-cover transition-transform [transition-duration:1400ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.06]"
           />
         )}
       </div>

@@ -21,10 +21,7 @@ import { useAuth } from "@/store/auth-store";
 import { SHOP_CATEGORIES } from "@/lib/shop-categories";
 import { cn } from "@/lib/utils";
 
-const PRIORITY_ANNOUNCEMENTS = [
-  "Buy 2 Get 1 sale is live on all products",
-  "Get 10% off on first order.",
-];
+const PRIORITY_ANNOUNCEMENTS = ["Get 10% off on first order."];
 const DEFAULT_ANNOUNCEMENTS = [
   "100% PREMIUM VEGAN LEATHER",
   "DELIVERY WITHIN 4 DAYS ACROSS INDIA",
@@ -55,6 +52,8 @@ function AnnouncementBar({ text }: { text?: string }) {
     ...PRIORITY_ANNOUNCEMENTS,
     ...remainingPhrases.filter(
       (phrase) =>
+        !/\bbuy\s*2\b.*\bget\s*1\b/i.test(phrase) &&
+        !/\bb2g1\b/i.test(phrase) &&
         !PRIORITY_ANNOUNCEMENTS.some((priority) => normalize(priority) === normalize(phrase)),
     ),
   ];
@@ -386,7 +385,7 @@ export function Header({ announcement }: { announcement?: string }) {
         />
         <aside
           className={cn(
-            "ease-[cubic-bezier(0.22,1,0.36,1)] absolute inset-y-0 left-0 flex w-[88%] max-w-[420px] flex-col bg-white shadow-2xl transition-transform duration-500",
+            "absolute inset-y-0 left-0 flex w-[88%] max-w-[420px] flex-col bg-white shadow-2xl transition-transform duration-500 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]",
             open ? "translate-x-0" : "-translate-x-full",
           )}
         >

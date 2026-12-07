@@ -77,7 +77,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     FALLBACK_CONFIG,
   );
   return (
-    <html lang="en" className={`${jost.variable} ${montserrat.variable}`}>
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      className={`${jost.variable} ${montserrat.variable}`}
+    >
       <body className="flex min-h-dvh flex-col">
         {GTM_ID ? (
           <>

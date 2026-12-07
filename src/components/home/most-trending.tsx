@@ -70,7 +70,7 @@ export function MostTrending({ products = [] }: { products?: Product[] }) {
                     fill
                     priority={index === 0}
                     sizes="(max-width: 640px) 72vw, (max-width: 1024px) 33vw, 25vw"
-                    className="duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] object-cover transition-transform group-hover:scale-[1.07]"
+                    className="object-cover transition-transform [transition-duration:1400ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.07]"
                   />
                 </div>
                 <p className="product-title mt-4 line-clamp-2 text-center">

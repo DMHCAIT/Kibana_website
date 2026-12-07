@@ -786,12 +786,7 @@ export type AdminCartItem = {
 };
 
 export async function getCartItems(): Promise<AdminCartItem[]> {
-  // Check cache first (30 second TTL)
-  const cached = getCached("cartItems");
-  if (cached) return cached as AdminCartItem[];
-
   if (!hasDatabase) {
-    setCached("cartItems", [], 30000);
     return [];
   }
 
@@ -823,46 +818,45 @@ export async function getCartItems(): Promise<AdminCartItem[]> {
     );
 
     if (!rows) {
-      setCached("cartItems", [], 30000);
-      return [];
+      throw new Error("Cart database query timed out");
     }
 
-    const result = rows.map((row) => {
-      const variants = (row.colorVariants ?? []) as Product["colorVariants"];
-      const matchedVariant = variants.find((variant) =>
-        row.color
-          ? variant.slug === row.color || variant.color.toLowerCase() === row.color.toLowerCase()
-          : variant.variantId === row.variantId ||
-            `${row.productId}-${variant.slug}` === row.variantId,
-      );
-      const displayImage = row.storedProductImage || matchedVariant?.image || row.productImage;
-      const displayProductName =
-        row.storedProductName ||
-        matchedVariant?.productTitle ||
-        (matchedVariant ? `${row.productName} - ${matchedVariant.color}` : row.productName);
-      const displayColor = matchedVariant?.color ?? row.color;
+    const result = rows
+      .filter((row) => Number.isFinite(row.quantity) && row.quantity > 0)
+      .map((row) => {
+        const variants = (row.colorVariants ?? []) as Product["colorVariants"];
+        const matchedVariant = variants.find((variant) =>
+          row.color
+            ? variant.slug === row.color || variant.color.toLowerCase() === row.color.toLowerCase()
+            : variant.variantId === row.variantId ||
+              `${row.productId}-${variant.slug}` === row.variantId,
+        );
+        const displayImage = row.storedProductImage || matchedVariant?.image || row.productImage;
+        const displayProductName =
+          row.storedProductName ||
+          matchedVariant?.productTitle ||
+          (matchedVariant ? `${row.productName} - ${matchedVariant.color}` : row.productName);
+        const displayColor = matchedVariant?.color ?? row.color;
 
-      return {
-        id: row.id,
-        userId: row.userId,
-        productId: row.productId,
-        quantity: row.quantity,
-        color: displayColor ?? undefined,
-        addedAt: (row.addedAt as Date).toISOString(),
-        customerName: row.customerName,
-        customerEmail: row.customerEmail ?? undefined,
-        customerPhone: row.customerPhone ?? undefined,
-        productName: displayProductName,
-        productPrice: matchedVariant?.price ?? row.productPrice,
-        productImage: displayImage,
-      };
-    });
+        return {
+          id: row.id,
+          userId: row.userId,
+          productId: row.productId,
+          quantity: row.quantity,
+          color: displayColor ?? undefined,
+          addedAt: (row.addedAt as Date).toISOString(),
+          customerName: row.customerName,
+          customerEmail: row.customerEmail ?? undefined,
+          customerPhone: row.customerPhone ?? undefined,
+          productName: displayProductName,
+          productPrice: matchedVariant?.price ?? row.productPrice,
+          productImage: displayImage,
+        };
+      });
 
-    setCached("cartItems", result, 30000); // Cache for 30 seconds
     return result;
-  } catch {
-    setCached("cartItems", [], 30000);
-    return [];
+  } catch (error) {
+    throw error instanceof Error ? error : new Error("Failed to load cart items");
   }
 }
 

@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 
 type EmailType = "signup" | "login";
 
@@ -33,7 +33,7 @@ interface OrderConfirmationOptions {
   placedAt: string;
 }
 
-let transporter: nodemailer.Transporter;
+let transporter: Transporter;
 
 function initializeTransporter() {
   const smtpEmail = process.env.SMTP_EMAIL;

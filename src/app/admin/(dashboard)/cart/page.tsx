@@ -15,12 +15,23 @@ function formatINR(amount: number) {
 }
 
 export default async function AdminCartPage() {
-  const cartItems = await getCartItems();
+  let cartItems: Awaited<ReturnType<typeof getCartItems>> = [];
+  let cartLoadFailed = false;
 
-  const totalValue = cartItems.reduce((sum, item) => sum + item.productPrice * item.quantity, 0);
-  const uniqueCustomers = new Set(cartItems.map((item) => item.userId)).size;
-  const uniqueProducts = new Set(cartItems.map((item) => item.productId)).size;
-  const totalItemsInCarts = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  try {
+    cartItems = await getCartItems();
+  } catch (error) {
+    cartLoadFailed = true;
+    console.error("Failed to load admin cart items:", error);
+  }
+
+  const metricValue = (value: number) => (cartLoadFailed ? "—" : value);
+  const totalValue = cartLoadFailed
+    ? "—"
+    : formatINR(cartItems.reduce((sum, item) => sum + item.productPrice * item.quantity, 0));
+  const uniqueCustomers = metricValue(new Set(cartItems.map((item) => item.userId)).size);
+  const uniqueProducts = metricValue(new Set(cartItems.map((item) => item.productId)).size);
+  const totalItemsInCarts = metricValue(cartItems.reduce((sum, item) => sum + item.quantity, 0));
 
   return (
     <div className="flex h-full flex-col bg-white">
@@ -44,7 +55,7 @@ export default async function AdminCartPage() {
       <div className="grid grid-cols-4 gap-4 border-b border-gray-200 bg-gray-50 p-6">
         <div className="rounded-lg border border-gray-200 bg-white p-4">
           <p className="text-sm text-gray-600">Total Cart Value</p>
-          <p className="mt-2 text-2xl font-bold text-gray-900">{formatINR(totalValue)}</p>
+          <p className="mt-2 text-2xl font-bold text-gray-900">{totalValue}</p>
         </div>
         <div className="rounded-lg border border-gray-200 bg-white p-4">
           <p className="text-sm text-gray-600">Customers with Items</p>
@@ -62,7 +73,12 @@ export default async function AdminCartPage() {
 
       {/* Table */}
       <div className="flex-1 overflow-auto">
-        {cartItems.length === 0 ? (
+        {cartLoadFailed ? (
+          <div className="flex h-full flex-col items-center justify-center text-gray-500">
+            <ShoppingCart className="mb-4 h-12 w-12 opacity-50" />
+            <p>Unable to load customer carts</p>
+          </div>
+        ) : cartItems.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-gray-500">
             <ShoppingCart className="mb-4 h-12 w-12 opacity-50" />
             <p>No items in customer carts</p>
@@ -113,6 +129,7 @@ export default async function AdminCartPage() {
                               src={item.productImage}
                               alt={item.productName}
                               fill
+                              sizes="48px"
                               className="object-cover"
                             />
                           </div>

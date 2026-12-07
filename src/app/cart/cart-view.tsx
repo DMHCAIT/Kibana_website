@@ -225,7 +225,7 @@ export function CartView() {
               <TicketCheck size={20} className="shrink-0 text-primary" />
               <div>
                 <strong>Good things come with offers</strong>
-                <small>Explore B2G1 and WELCOME10 at checkout.</small>
+                <small>Explore the WELCOME10 first-order offer at checkout.</small>
               </div>
             </div>
             <dl className="mt-4 space-y-2 text-sm">

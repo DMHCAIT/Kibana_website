@@ -11,7 +11,7 @@ export function AboutUs() {
             alt="About Kibana"
             fill
             sizes="(max-width: 768px) 100vw, 50vw"
-            className="duration-[1600ms] ease-[cubic-bezier(0.22,1,0.36,1)] object-cover object-center transition-transform group-hover:scale-[1.04]"
+            className="object-cover object-center transition-transform [transition-duration:1600ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
           />
         </div>
 

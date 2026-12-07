@@ -54,7 +54,7 @@ export function SocialFeed() {
                 alt={post.alt}
                 fill
                 sizes="(max-width: 1024px) 33vw, 17vw"
-                className="duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] object-cover transition-transform group-hover:scale-[1.08]"
+                className="object-cover transition-transform [transition-duration:1200ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.08]"
               />
               <div className="absolute inset-0 flex items-center justify-center bg-kibana-brown/0 transition-colors duration-500 group-hover:bg-kibana-brown/40">
                 <Instagram

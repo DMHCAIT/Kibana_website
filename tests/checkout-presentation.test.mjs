@@ -89,19 +89,24 @@ test("journey exposes the current step and only allows revisiting completed step
   );
 });
 
-test("existing coupon math keeps the cheapest single unit free and never combines offers", () => {
+test("only the first-order coupon provides a discount", () => {
   const { getCouponDiscount } = load("src/lib/coupons.ts");
   const items = [
     { price: 2399, quantity: 1 },
     { price: 4499, quantity: 1 },
     { price: 2999, quantity: 1 },
   ];
-  assert.equal(getCouponDiscount("B2G1", items, true), 2399);
+  assert.equal(getCouponDiscount("B2G1", items, true), 0);
   assert.equal(getCouponDiscount("WELCOME10", items, true), 990);
   assert.equal(getCouponDiscount("WELCOME10", items, false), 0);
-  assert.equal(getCouponDiscount("B2G1", items.slice(0, 2), true), 0);
-  assert.equal(getCouponDiscount("B2G1", [{ price: 500, quantity: 6 }], false), 500);
   assert.equal(getCouponDiscount(null, items, true), 0);
+});
+
+test("checkout offers the welcome coupon without the retired offer", () => {
+  const source = readFileSync(new URL("../src/app/checkout/checkout-view.tsx", import.meta.url), "utf8");
+  assert.match(source, /A welcome gift: 10% off/);
+  assert.match(source, /WELCOME10/);
+  assert.doesNotMatch(source, /B2G1|Buy 2,\s*Get 1/i);
 });
 
 test("commerce presentation isolates styles and moves primary actions to the mobile safe area", () => {

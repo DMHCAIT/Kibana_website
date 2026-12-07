@@ -91,7 +91,6 @@ const META_STANDARD_EVENTS = [
   "AddToCart",
   "ViewContent",
   "CompleteRegistration",
-  "Login",
   "PageView",
   "InitiateCheckout",
   "AddToWishlist",
@@ -200,6 +199,18 @@ function trackMetaEvent(eventName: string, data?: Record<string, unknown>) {
   window.fbq("track", eventName, enhancedData);
 }
 
+function trackMetaCustomEvent(eventName: string, data?: Record<string, unknown>) {
+  if (typeof window === "undefined" || !window.fbq) return;
+
+  const enhancedData = {
+    ...data,
+    ...(getFbc() && { fbc: getFbc() }),
+    ...(getFbp() && { fbp: getFbp() }),
+  };
+
+  window.fbq("trackCustom", eventName, enhancedData);
+}
+
 // ────────────────────────────────────────────────────────────────────────────
 // EVENT TRACKING - ALL 11 EVENTS
 // ────────────────────────────────────────────────────────────────────────────
@@ -217,7 +228,7 @@ export function trackLogin(userId: string, email?: string) {
   trackGa4Event("login", { method: "email_otp", user_id: userId });
 
   // Meta Pixel Login Event - Include email for better user matching
-  trackMetaEvent("Login", {
+  trackMetaCustomEvent("Login", {
     user_id: userId,
     email: email,
   });

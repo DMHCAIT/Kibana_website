@@ -67,7 +67,7 @@ export function ShopByCategory({ products }: { products: Product[] }) {
           </p>
           {categoryProducts.length > 0 ? (
             <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 lg:grid-cols-4 lg:gap-x-6">
-              {categoryProducts.map(({ product, variant }) => (
+              {categoryProducts.map(({ product, variant }, index) => (
                 <ProductCard
                   key={`${product.id}-${variant.slug}`}
                   product={product}
@@ -76,6 +76,7 @@ export function ShopByCategory({ products }: { products: Product[] }) {
                   displayImage={variant.image}
                   variantKey={`${product.id}-${variant.slug}`}
                   variantInStock={productInStock(product, variant)}
+                  priority={index < 4}
                 />
               ))}
             </div>

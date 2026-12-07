@@ -193,13 +193,10 @@ export function CheckoutView() {
   );
 
   useEffect(() => {
-    if (
-      (selectedCoupon === "WELCOME10" && currentFirstOrderCheck && !firstOrderEligible) ||
-      (selectedCoupon === "B2G1" && unitCount < 3)
-    ) {
+    if (selectedCoupon === "WELCOME10" && currentFirstOrderCheck && !firstOrderEligible) {
       setSelectedCoupon(null);
     }
-  }, [selectedCoupon, currentFirstOrderCheck, firstOrderEligible, unitCount]);
+  }, [selectedCoupon, currentFirstOrderCheck, firstOrderEligible]);
 
   // ⚡ Pricing Configuration
   const COD_CHARGES = 100; // COD charges added after discount
@@ -1105,51 +1102,15 @@ export function CheckoutView() {
                   <small>
                     {selectedCoupon
                       ? `You're saving ${formatINR(couponDiscount)}`
-                      : "Choose the offer that's right for you"}
+                      : "Explore your first-order offer"}
                   </small>
                 </span>
                 <ChevronRight size={16} />
               </summary>
               <fieldset disabled={placing} className={styles.couponOptions}>
                 <legend className="sr-only">Available coupons</legend>
-                <p className={styles.couponHint}>
-                  A little extra, for you. Choose one offer per order.
-                </p>
+                <p className={styles.couponHint}>A little extra, for your first order.</p>
                 <section aria-label="Available coupons" className="space-y-3">
-                  <button
-                    type="button"
-                    aria-pressed={selectedCoupon === "B2G1"}
-                    disabled={unitCount < 3}
-                    onClick={() =>
-                      setSelectedCoupon((current) => (current === "B2G1" ? null : "B2G1"))
-                    }
-                    className={styles.couponCard}
-                  >
-                    <span className="flex items-start justify-between gap-3">
-                      <span>
-                        <span className="block text-sm font-bold text-slate-900">
-                          Buy 2, Get 1 Free
-                        </span>
-                        <span className="mt-1 block text-xs text-slate-600">
-                          Add 3 items and the lowest-priced one is on us.
-                        </span>
-                        <span className="mt-2 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold tracking-wide text-slate-700">
-                          B2G1
-                        </span>
-                      </span>
-                      <TicketCheck
-                        className={`mt-0.5 h-5 w-5 shrink-0 ${
-                          selectedCoupon === "B2G1" ? "text-emerald-600" : "text-slate-400"
-                        }`}
-                      />
-                    </span>
-                    {unitCount < 3 && (
-                      <span className="mt-2 block text-xs font-medium text-amber-700">
-                        Add {3 - unitCount} more {3 - unitCount === 1 ? "item" : "items"} to unlock.
-                      </span>
-                    )}
-                  </button>
-
                   {firstOrderEligible ? (
                     <button
                       type="button"
@@ -1198,9 +1159,7 @@ export function CheckoutView() {
                     </p>
                   )}
                 </section>
-                <p className={styles.couponHint}>
-                  Select an applied offer again to remove it. Choosing another replaces it.
-                </p>
+                <p className={styles.couponHint}>Select the applied offer again to remove it.</p>
               </fieldset>
             </details>
 

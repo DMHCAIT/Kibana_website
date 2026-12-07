@@ -487,6 +487,11 @@ test("order persistence retains variant identifiers and the historical order ima
   };
   await POST({ json: async () => order });
   assert.deepEqual(persisted.items, [expected]);
+  const retiredCoupon = await POST({
+    json: async () => ({ ...order, couponCode: "B2G1", couponDiscount: 2399 }),
+  });
+  assert.equal(retiredCoupon.status, 400);
+  assert.equal(retiredCoupon.error, "Invalid coupon code");
   failSave = true;
   const failed = await POST({ json: async () => order });
   assert.equal(failed.status, 500);

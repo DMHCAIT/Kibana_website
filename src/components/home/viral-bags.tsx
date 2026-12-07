@@ -8,8 +8,8 @@ export function ViralBags({ products }: { products: Product[] }) {
     <section className="container py-2 md:py-6">
       <SectionHeading title="Viral Bag" />
       <div className="grid grid-cols-3 gap-2">
-        {items.map((p) => (
-          <ProductCard key={p.id} product={p} variant="full" />
+        {items.map((p, index) => (
+          <ProductCard key={p.id} product={p} variant="full" priority={index === 0} />
         ))}
       </div>
     </section>

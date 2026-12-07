@@ -26,6 +26,7 @@ export function NewArrivals({ products }: { products: Product[] }) {
                   displayImage={variant.image}
                   variantKey={`${product.id}-${variant.slug}`}
                   variantInStock={productInStock(product, variant)}
+                  priority={i < 4}
                 />
               </div>
             ))}

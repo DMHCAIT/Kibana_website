@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 
-test("announcement offers stay first and second before configured messages without duplicates", () => {
+test("first-order offer stays first and retired offers are filtered from configured messages", () => {
   let index = 0;
   let interval;
   const jsx = (type, props) => ({ type, props });
@@ -45,26 +45,27 @@ test("announcement offers stay first and second before configured messages witho
     if (!tree || typeof tree !== "object") return [];
     return [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
   }
-  const first = "Buy 2 Get 1 sale is live on all products";
-  const second = "Get 10% off on first order.";
+  const first = "Get 10% off on first order.";
+  const retired = "Buy 2 Get 1 sale is live on all products";
   for (const text of [
     undefined,
     "",
     " · ",
     "Custom one · Custom two",
-    `${second.toUpperCase()} · Custom one · ${first} · Custom two`,
+    `${first.toUpperCase()} · Custom one · ${retired} · Custom two · B2G1`,
   ]) {
     index = 0;
     const render = () => nodes(exports.AnnouncementBar({ text }));
     const paragraphs = render().filter((node) => node.type === "p");
     assert.deepEqual(
-      Array.from(paragraphs.slice(0, 2), (node) => node.props.children),
-      [first, second],
+      paragraphs[0].props.children,
+      first,
     );
     assert.equal(paragraphs.filter((node) => node.props.children === first).length, 1);
+    assert.ok(paragraphs.every((node) => node.props.children !== retired && node.props.children !== "B2G1"));
     if (text?.includes("Custom")) {
       assert.deepEqual(
-        Array.from(paragraphs.slice(2), (node) => node.props.children),
+        Array.from(paragraphs.slice(1), (node) => node.props.children),
         ["Custom one", "Custom two"],
       );
     }
@@ -72,11 +73,12 @@ test("announcement offers stay first and second before configured messages witho
       render().find((node) => node.type === "p" && !node.props["aria-hidden"]).props.children;
     assert.equal(active(), first);
     interval();
-    assert.equal(active(), second);
+    assert.notEqual(active(), first);
+    const second = active();
     render()
       .find((node) => node.props?.["aria-label"] === "Next announcement")
       .props.onClick();
-    assert.notEqual(active(), first);
+    assert.notEqual(active(), second);
     render()
       .find((node) => node.props?.["aria-label"] === "Previous announcement")
       .props.onClick();

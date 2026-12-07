@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users as usersTable } from "@/lib/db/schema";
 import { getLocalUserById } from "@/lib/local-user-store";
-import { getCouponDiscount, type CouponCode } from "@/lib/coupons";
+import { getCouponDiscount } from "@/lib/coupons";
 import { isFirstTimeCustomer } from "@/lib/server-data";
 import { getOrders, saveOrder, updateOrderStatus } from "@/lib/server-data";
 import type { AdminOrder } from "@/lib/server-data";
@@ -44,7 +44,7 @@ async function createOrder(req: Request) {
   }
 
   if (body.couponCode) {
-    if (body.couponCode !== "WELCOME10" && body.couponCode !== "B2G1") {
+    if (body.couponCode !== "WELCOME10") {
       return NextResponse.json({ error: "Invalid coupon code" }, { status: 400 });
     }
 
@@ -76,8 +76,7 @@ async function createOrder(req: Request) {
     }
 
     const firstOrder = await isFirstTimeCustomer(userId, userEmail);
-    const couponCode = body.couponCode as CouponCode;
-    const expectedDiscount = getCouponDiscount(couponCode, body.items, firstOrder);
+    const expectedDiscount = getCouponDiscount(body.couponCode, body.items, firstOrder);
     if (
       expectedDiscount <= 0 ||
       !Number.isInteger(body.couponDiscount) ||

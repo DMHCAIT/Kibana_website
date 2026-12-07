@@ -16,6 +16,7 @@ const nextConfig = (phase: string): NextConfig => ({
   },
   images: {
     formats: ["image/avif", "image/webp"],
+    qualities: [75, 95, 100],
     deviceSizes: [375, 640, 768, 1024, 1280, 1536, 1920, 2048, 2560, 3840],
     imageSizes: [64, 128, 256, 384],
     minimumCacheTTL: 60 * 60 * 24 * 30, // 30 days
