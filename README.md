@@ -17,8 +17,8 @@ The same components are designed to drop straight into a Turborepo monorepo alon
 ## Run locally
 
 ```bash
-pnpm install
-pnpm dev
+npm ci
+npm run dev
 ```
 
 Then open http://localhost:3003. The fixed development port prevents a second
@@ -28,6 +28,10 @@ Webpack cache. Run only one development server per checkout. Development uses
 not overwrite the running development server's files. On Vercel (`VERCEL=1`),
 builds and runtime use `.next`, which the Vercel Next.js deployment adapter expects.
 Keep Vercel's Output Directory at the Next.js default (`.next`).
+Use npm locally and on Vercel. Commit `package-lock.json` when dependencies change;
+do not add lockfiles for other package managers. Vercel detects npm from the
+lockfile and `packageManager` field. If an Install Command override is configured
+in Vercel, set it to `npm ci` or clear it to use automatic detection.
 
 Next.js may report a slow-filesystem benchmark during development on Windows.
 This is a local disk-performance notice, not an application error. If it persists,
