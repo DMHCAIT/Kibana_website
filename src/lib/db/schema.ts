@@ -1,5 +1,6 @@
 import { pgTable, text, integer, boolean, real, timestamp, jsonb } from "drizzle-orm/pg-core";
 import type { Product } from "@/types/product";
+import type { CouponSelection } from "@/lib/coupons";
 
 // ── Products ─────────────────────────────────────────────────────────────────
 export const products = pgTable("products", {
@@ -57,7 +58,7 @@ export const orders = pgTable("orders", {
     .notNull()
     .default([]),
   total: integer("total").notNull().default(0),
-  couponCode: text("coupon_code").$type<"WELCOME10" | "B2G1">(),
+  couponCode: text("coupon_code").$type<CouponSelection | "B2G1">(),
   couponDiscount: integer("coupon_discount").notNull().default(0),
   status: text("status")
     .$type<"pending" | "processing" | "shipped" | "delivered" | "cancelled">()

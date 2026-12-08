@@ -223,6 +223,22 @@ export function OrdersClient({ orders: initialOrders, initialStatus }: Props) {
             image?: string;
             color?: string;
           }>;
+          const subtotal =
+            items?.length &&
+            items.every(
+              (item) =>
+                Number.isFinite(item.price) &&
+                item.price >= 0 &&
+                Number.isInteger(item.quantity) &&
+                item.quantity > 0,
+            )
+              ? items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+              : null;
+          const couponDiscount = order.couponDiscount ?? 0;
+          const adjustment =
+            subtotal === null
+              ? null
+              : Math.round((order.total - subtotal + couponDiscount) * 100) / 100;
 
           return (
             <div
@@ -399,11 +415,49 @@ export function OrdersClient({ orders: initialOrders, initialStatus }: Props) {
                     </div>
                   </div>
 
-                  {/* Total */}
                   <div className="flex justify-end border-t border-gray-200 pt-3">
-                    <div className="text-right">
-                      <p className="mb-0.5 text-xs text-gray-400">Order Total</p>
-                      <p className="text-xl font-bold text-gray-900">{formatINR(order.total)}</p>
+                    <div className="w-full max-w-sm">
+                      <p className="mb-3 text-xs font-medium uppercase tracking-wide text-gray-400">
+                        Price breakdown
+                      </p>
+                      <dl className="space-y-2 text-sm" aria-label="Price breakdown">
+                        <div className="flex justify-between gap-4">
+                          <dt className="text-gray-500">Subtotal</dt>
+                          <dd className="font-medium text-gray-900">
+                            {subtotal === null ? "Unavailable" : formatINR(subtotal)}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                          <dt className="text-gray-500">
+                            {order.couponCode
+                              ? `Coupon (${order.couponCode.replace(",", ", ")})`
+                              : "Coupon (none recorded)"}
+                          </dt>
+                          <dd className="text-right font-medium text-gray-900">
+                            {couponDiscount > 0 ? formatINR(-couponDiscount) : "—"}
+                          </dd>
+                        </div>
+                        {adjustment !== null && adjustment !== 0 && (
+                          <div className="flex justify-between gap-4">
+                            <dt className="text-gray-500">Other adjustment</dt>
+                            <dd className="font-medium text-gray-900">
+                              {adjustment > 0 ? "+" : ""}
+                              {formatINR(adjustment)}
+                            </dd>
+                          </div>
+                        )}
+                        <div className="flex justify-between gap-4 border-t border-gray-200 pt-2">
+                          <dt className="font-semibold text-gray-900">Order Total</dt>
+                          <dd className="text-xl font-bold text-gray-900">
+                            {formatINR(order.total)}
+                          </dd>
+                        </div>
+                      </dl>
+                      {adjustment !== null && adjustment !== 0 && (
+                        <p className="mt-2 text-xs text-gray-500">
+                          Other adjustment is the remaining difference in the saved order total.
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from "nodemailer";
+import type { CouponSelection } from "@/lib/coupons";
 
 type EmailType = "signup" | "login";
 
@@ -24,7 +25,7 @@ interface OrderConfirmationOptions {
   subtotal: number;
   shipping: number;
   codCharges: number;
-  couponCode?: "WELCOME10" | "B2G1" | null;
+  couponCode?: CouponSelection | "B2G1" | null;
   couponDiscount: number;
   onlinePaymentDiscount: number;
   total: number;
@@ -264,7 +265,7 @@ function getOrderConfirmationTemplate(options: OrderConfirmationOptions) {
                 ${
                   options.couponDiscount > 0
                     ? `<tr>
-                  <td style="padding:6px 0;color:#666;">Coupon${options.couponCode ? ` (${escapeEmailHtml(options.couponCode)})` : ""}</td>
+                  <td style="padding:6px 0;color:#666;">Coupon${options.couponCode ? ` (${escapeEmailHtml(options.couponCode.replace(",", ", "))})` : ""}</td>
                   <td style="padding:6px 0;text-align:right;color:#059669;">-${formatPrice(options.couponDiscount)}</td>
                 </tr>`
                     : ""

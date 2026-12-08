@@ -67,6 +67,9 @@ screens, preventing long button labels from overflowing.
 
 Checkout offers expand directly below **Apply a coupon** in a keyboard-accessible
 inline accordion. WELCOME10 takes 10% off the product subtotal for eligible first orders.
+Searching for TARA10 reveals an offer for 10% off the product subtotal, including on
+repeat orders. Both coupons can be applied to an eligible first order, taking
+20% off the original product subtotal (rounded once to the nearest rupee).
 No payment method is preselected. Bag and address totals exclude payment
 adjustments. At the payment step, choosing COD shows an extra ₹100 charge below
 that option and in the price details; choosing UPI or card shows a ₹100 prepaid
@@ -111,6 +114,9 @@ Each colour has its own listing and all sibling colours remain available on its
 detail page. Only that colour's gallery is used. Cart, checkout (COD, UPI and card),
 confirmation emails and orders use the selected colour's name, price, image and
 identity. Orders retain the saved image even if the catalog changes afterward.
+Expanded admin orders show the saved coupon codes and discount alongside the item
+subtotal and total. Any remaining difference is shown as an other adjustment,
+since historical orders do not record a separate payment or shipping breakdown.
 Unavailable selections must be removed rather than silently replaced by another
 colour.
 

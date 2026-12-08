@@ -27,7 +27,12 @@ import { getShopDisplayImage } from "@/lib/product-images";
 import { UPIPayment } from "@/components/payment/upi-payment";
 import { CardPayment } from "@/components/payment/card-payment";
 import { trackCheckout, trackPurchase } from "@/lib/analytics";
-import { getCouponDiscount, type CouponCode } from "@/lib/coupons";
+import {
+  findSearchedCoupon,
+  formatCouponSelection,
+  getCouponDiscount,
+  type CouponCode,
+} from "@/lib/coupons";
 import {
   orderItemFromCart,
   selectedProductVariant,
@@ -136,7 +141,8 @@ export function CheckoutView() {
   const placingRef = useRef(false);
   const [firstOrderCheck, setFirstOrderCheck] = useState<FirstOrderCheck | null>(null);
   const [firstOrderCheckAttempt, setFirstOrderCheckAttempt] = useState(0);
-  const [selectedCoupon, setSelectedCoupon] = useState<CouponCode | null>(null);
+  const [selectedCoupons, setSelectedCoupons] = useState<CouponCode[]>([]);
+  const [couponSearch, setCouponSearch] = useState("");
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -184,19 +190,27 @@ export function CheckoutView() {
     currentFirstOrderCheck !== null && "error" in currentFirstOrderCheck;
   const unitCount = items.reduce((count, item) => count + item.quantity, 0);
   const couponDiscount = getCouponDiscount(
-    selectedCoupon,
+    selectedCoupons,
     items.map((item) => ({
       price: orderItemFromCart(item).price,
       quantity: item.quantity,
     })),
     firstOrderEligible,
   );
+  const couponCode = formatCouponSelection(selectedCoupons);
+  const couponLabel = couponCode?.replace(",", ", ");
 
   useEffect(() => {
-    if (selectedCoupon === "WELCOME10" && currentFirstOrderCheck && !firstOrderEligible) {
-      setSelectedCoupon(null);
+    if (selectedCoupons.includes("WELCOME10") && currentFirstOrderCheck && !firstOrderEligible) {
+      setSelectedCoupons((current) => current.filter((code) => code !== "WELCOME10"));
     }
-  }, [selectedCoupon, currentFirstOrderCheck, firstOrderEligible]);
+  }, [selectedCoupons, currentFirstOrderCheck, firstOrderEligible]);
+
+  function toggleCoupon(code: CouponCode) {
+    setSelectedCoupons((current) =>
+      current.includes(code) ? current.filter((selected) => selected !== code) : [...current, code],
+    );
+  }
 
   // ⚡ Pricing Configuration
   const COD_CHARGES = 100; // COD charges added after discount
@@ -385,7 +399,7 @@ export function CheckoutView() {
       user: { name: user.name, email: user.email, id: user.id },
       items: items.map(orderItemFromCart),
       total,
-      couponCode: selectedCoupon ?? undefined,
+      couponCode,
       couponDiscount,
       status: "pending",
       shippingAddress: shippingText,
@@ -439,7 +453,7 @@ export function CheckoutView() {
           subtotal,
           shipping,
           codCharges,
-          couponCode: selectedCoupon,
+          couponCode,
           couponDiscount,
           onlinePaymentDiscount: Math.abs(upiDiscount + cardDiscount),
           total,
@@ -482,7 +496,7 @@ export function CheckoutView() {
         user: { name: user.name, email: user.email, id: user.id },
         items: items.map(orderItemFromCart),
         total,
-        couponCode: selectedCoupon ?? undefined,
+        couponCode,
         couponDiscount,
         status: "confirmed",
         shippingAddress: shippingText,
@@ -515,7 +529,7 @@ export function CheckoutView() {
           subtotal,
           shipping,
           codCharges,
-          couponCode: selectedCoupon,
+          couponCode,
           couponDiscount,
           onlinePaymentDiscount: Math.abs(upiDiscount + cardDiscount),
           total,
@@ -559,7 +573,7 @@ export function CheckoutView() {
         user: { name: user.name, email: user.email, id: user.id },
         items: items.map(orderItemFromCart),
         total,
-        couponCode: selectedCoupon ?? undefined,
+        couponCode,
         couponDiscount,
         status: "confirmed",
         shippingAddress: shippingText,
@@ -592,7 +606,7 @@ export function CheckoutView() {
           subtotal,
           shipping,
           codCharges,
-          couponCode: selectedCoupon,
+          couponCode,
           couponDiscount,
           onlinePaymentDiscount: Math.abs(upiDiscount + cardDiscount),
           total,
@@ -1098,28 +1112,35 @@ export function CheckoutView() {
               >
                 <TicketCheck size={20} className="shrink-0 text-primary" />
                 <span className="flex-1">
-                  <strong>{selectedCoupon ? `${selectedCoupon} applied` : "Apply a coupon"}</strong>
+                  <strong>{couponLabel ? `${couponLabel} applied` : "Apply a coupon"}</strong>
                   <small>
-                    {selectedCoupon
+                    {couponLabel
                       ? `You're saving ${formatINR(couponDiscount)}`
-                      : "Explore your first-order offer"}
+                      : "Explore offers or enter a code"}
                   </small>
                 </span>
                 <ChevronRight size={16} />
               </summary>
               <fieldset disabled={placing} className={styles.couponOptions}>
                 <legend className="sr-only">Available coupons</legend>
-                <p className={styles.couponHint}>A little extra, for your first order.</p>
+                <label htmlFor="coupon-search" className={styles.couponSearchLabel}>
+                  Search for a coupon
+                </label>
+                <input
+                  id="coupon-search"
+                  type="search"
+                  value={couponSearch}
+                  onChange={(event) => setCouponSearch(event.target.value)}
+                  placeholder="Enter coupon code"
+                  autoComplete="off"
+                  className={styles.couponSearch}
+                />
                 <section aria-label="Available coupons" className="space-y-3">
                   {firstOrderEligible ? (
                     <button
                       type="button"
-                      aria-pressed={selectedCoupon === "WELCOME10"}
-                      onClick={() =>
-                        setSelectedCoupon((current) =>
-                          current === "WELCOME10" ? null : "WELCOME10",
-                        )
-                      }
+                      aria-pressed={selectedCoupons.includes("WELCOME10")}
+                      onClick={() => toggleCoupon("WELCOME10")}
                       className={styles.couponCard}
                     >
                       <span className="flex items-start justify-between gap-3">
@@ -1136,7 +1157,9 @@ export function CheckoutView() {
                         </span>
                         <TicketCheck
                           className={`mt-0.5 h-5 w-5 shrink-0 ${
-                            selectedCoupon === "WELCOME10" ? "text-emerald-600" : "text-slate-400"
+                            selectedCoupons.includes("WELCOME10")
+                              ? "text-emerald-600"
+                              : "text-slate-400"
                           }`}
                         />
                       </span>
@@ -1158,15 +1181,62 @@ export function CheckoutView() {
                       Log in to see whether you qualify for our first-order welcome offer.
                     </p>
                   )}
+                  {findSearchedCoupon(couponSearch) === "TARA10" && (
+                    <button
+                      type="button"
+                      aria-pressed={selectedCoupons.includes("TARA10")}
+                      onClick={() => toggleCoupon("TARA10")}
+                      className={styles.couponCard}
+                    >
+                      <span className="flex items-start justify-between gap-3">
+                        <span>
+                          <span className="block text-sm font-bold text-slate-900">10% off</span>
+                          <span className="mt-1 block text-xs text-slate-600">
+                            Save 10% on your product subtotal.
+                          </span>
+                          <span className="mt-2 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold tracking-wide text-slate-700">
+                            TARA10
+                          </span>
+                        </span>
+                        <TicketCheck
+                          className={`mt-0.5 h-5 w-5 shrink-0 ${
+                            selectedCoupons.includes("TARA10")
+                              ? "text-emerald-600"
+                              : "text-slate-400"
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  )}
+                  {couponSearch.trim() && !findSearchedCoupon(couponSearch) && (
+                    <p role="status" className="text-xs text-slate-600">
+                      No matching coupon found.
+                    </p>
+                  )}
                 </section>
-                <p className={styles.couponHint}>Select the applied offer again to remove it.</p>
+                {selectedCoupons.length > 0 ? (
+                  <div className="mt-3 flex flex-wrap gap-3">
+                    {selectedCoupons.map((code) => (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => toggleCoupon(code)}
+                        className={`${styles.couponHint} underline`}
+                      >
+                        Remove {code}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className={styles.couponHint}>Select an offer to apply it.</p>
+                )}
               </fieldset>
             </details>
 
             {couponDiscount > 0 && (
               <p role="status" className={styles.savings}>
                 <TicketCheck size={14} className="mr-1 inline" /> Lovely choice. You saved{" "}
-                {formatINR(couponDiscount)} with {selectedCoupon}.
+                {formatINR(couponDiscount)} with {couponLabel}.
               </p>
             )}
 
@@ -1233,9 +1303,9 @@ export function CheckoutView() {
                   <dd className="font-medium text-foreground">{formatINR(codCharges)}</dd>
                 </div>
               )}
-              {couponDiscount > 0 && selectedCoupon && (
+              {couponDiscount > 0 && couponLabel && (
                 <div className="flex items-center justify-between text-sm">
-                  <dt className="text-muted-foreground">Coupon ({selectedCoupon})</dt>
+                  <dt className="text-muted-foreground">Coupon ({couponLabel})</dt>
                   <dd className="font-medium text-emerald-600">{formatINR(-couponDiscount)}</dd>
                 </div>
               )}

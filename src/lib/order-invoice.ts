@@ -284,7 +284,7 @@ export async function generateOrderInvoice(order: AdminOrder): Promise<Uint8Arra
       const rows: [string, string][] = [["Subtotal", money(subtotal)]];
       if (discount > 0)
         rows.push([
-          `Coupon${order.couponCode ? ` (${order.couponCode})` : ""}`,
+          `Coupon${order.couponCode ? ` (${order.couponCode.replace(",", ", ")})` : ""}`,
           `-${money(discount)}`,
         ]);
       if (adjustment !== 0)

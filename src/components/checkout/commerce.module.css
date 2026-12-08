@@ -373,6 +373,30 @@
   line-height: 1.6;
 }
 
+.couponSearchLabel {
+  display: block;
+  margin-bottom: 6px;
+  color: #493121;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.couponSearch {
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e6e2dc;
+  border-radius: 8px;
+  background: white;
+  font-size: 12px;
+}
+
+.couponSearch:focus-visible {
+  outline: 2px solid #8c7561;
+  outline-offset: -2px;
+}
+
 .couponOptions > .couponHint:first-of-type {
   margin-bottom: 12px;
 }

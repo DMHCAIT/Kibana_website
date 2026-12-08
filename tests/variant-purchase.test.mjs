@@ -161,7 +161,7 @@ for (const [method, failed] of ["cod", "upi", "card"].flatMap((method) => [
             return [
               state[index],
               (value) => {
-                state[index] = value;
+                state[index] = typeof value === "function" ? value(state[index]) : value;
               },
             ];
           },
@@ -272,6 +272,49 @@ for (const [method, failed] of ["cod", "upi", "card"].flatMap((method) => [
     assert.ok(accordion, "Coupons expand inline using a native disclosure");
     assert.equal(nodes(accordion)[1].type, "summary");
     assert.ok(nodes(accordion).some((node) => node.type === "fieldset"));
+    let orderTree = tree;
+    if (!failed) {
+      state[7] = { userId: "customer", eligible: true };
+      cursor = 0;
+      let offers = CheckoutView();
+      assert.ok(text(offers).includes("WELCOME10"));
+      assert.ok(!text(offers).includes("TARA10"));
+      const search = nodes(offers).find((node) => node.props?.id === "coupon-search");
+      search.props.onChange({ target: { value: " tara10 " } });
+      cursor = 0;
+      offers = CheckoutView();
+      assert.ok(text(offers).includes("WELCOME10"));
+      const tara = nodes(offers).find((node) => node.type === "button" && text(node).includes("TARA10"));
+      assert.ok(tara);
+      tara.props.onClick();
+      cursor = 0;
+      offers = CheckoutView();
+      assert.ok(text(offers).includes("INR 700 with TARA10"));
+      assert.ok(text(offers).includes(method === "cod" ? "INR 6400" : "INR 6200"));
+      nodes(offers).find((node) => node.type === "button" && text(node).includes("WELCOME10") && node.props["aria-pressed"] === false).props.onClick();
+      cursor = 0;
+      offers = CheckoutView();
+      assert.ok(text(offers).includes("INR 1400 with WELCOME10, TARA10"));
+      assert.ok(text(offers).includes(method === "cod" ? "INR 5700" : "INR 5500"));
+      search.props.onChange({ target: { value: "" } });
+      cursor = 0;
+      offers = CheckoutView();
+      nodes(offers).find((node) => node.type === "button" && text(node) === "Remove TARA10").props.onClick();
+      cursor = 0;
+      offers = CheckoutView();
+      assert.ok(text(offers).includes("INR 700 with WELCOME10"));
+      nodes(offers).find((node) => node.type === "button" && text(node) === "Remove WELCOME10").props.onClick();
+      cursor = 0;
+      offers = CheckoutView();
+      assert.ok(!text(offers).includes("Lovely choice"));
+      search.props.onChange({ target: { value: "TARA10" } });
+      cursor = 0;
+      offers = CheckoutView();
+      nodes(offers).find((node) => node.type === "button" && text(node).includes("WELCOME10") && node.props["aria-pressed"] === false).props.onClick();
+      nodes(offers).find((node) => node.type === "button" && text(node).includes("TARA10") && node.props["aria-pressed"] === false).props.onClick();
+      cursor = 0;
+      orderTree = CheckoutView();
+    }
     assert.ok(
       !nodes(tree).some((node) => node.type === "dialog"),
       "Coupons must not use a side drawer",
@@ -284,7 +327,7 @@ for (const [method, failed] of ["cod", "upi", "card"].flatMap((method) => [
         .filter((node) => node.type === "image")
         .every((node) => node.props.src === "/tan.webp"),
     );
-    const elements = nodes(tree);
+    const elements = nodes(orderTree);
     const submit =
       method === "cod"
         ? () =>
@@ -334,9 +377,13 @@ for (const [method, failed] of ["cod", "upi", "card"].flatMap((method) => [
     assert.equal(requests.length, 2);
     assert.equal(requests[0].url, "/api/admin/orders");
     assert.deepEqual(requests[0].body.items, [expected]);
-    assert.equal(requests[0].body.total, method === "cod" ? 7100 : 6900);
+    assert.equal(requests[0].body.total, method === "cod" ? 5700 : 5500);
+    assert.equal(requests[0].body.couponCode, "WELCOME10,TARA10");
+    assert.equal(requests[0].body.couponDiscount, 1400);
     assert.equal(requests[1].url, "/api/orders/send-confirmation");
     assert.deepEqual(requests[1].body.items, requests[0].body.items);
+    assert.equal(requests[1].body.couponCode, "WELCOME10,TARA10");
+    assert.equal(requests[1].body.couponDiscount, 1400);
     assert.equal(cleared, 1);
     cursor = 0;
     const confirmed = CheckoutView();
@@ -490,6 +537,7 @@ test("order persistence retains variant identifiers and the historical order ima
   const retiredCoupon = await POST({
     json: async () => ({ ...order, couponCode: "B2G1", couponDiscount: 2399 }),
   });
+
   assert.equal(retiredCoupon.status, 400);
   assert.equal(retiredCoupon.error, "Invalid coupon code");
   failSave = true;
@@ -541,4 +589,56 @@ test("order persistence retains variant identifiers and the historical order ima
   assert.ok(images.every((node) => node.props.src === "/tan.webp"));
   assert.ok(text(tree).includes("Tan bag"));
   assert.ok(!text(tree).includes("Parent bag"));
+});
+
+test("order API validates stacked coupons and preserves first-order eligibility", async () => {
+  const saved = [];
+  let signedInUser = "customer";
+  let firstOrder = true;
+  const { POST } = load(
+    "src/app/api/admin/orders/route.ts",
+    {
+      "next/server": {
+        NextResponse: { json: (body, options) => ({ ...body, status: options?.status ?? 200 }) },
+      },
+      "next/headers": {
+        cookies: async () => ({ get: () => signedInUser ? { value: signedInUser } : undefined }),
+      },
+      "drizzle-orm": { eq() {} },
+      "@/lib/db": {
+        db: { select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ email: "customer@example.test" }] }) }) }) },
+      },
+      "@/lib/db/schema": { users: { email: "email", id: "id" } },
+      "@/lib/local-user-store": {},
+      "@/lib/coupons": load("src/lib/coupons.ts", {}),
+      "@/lib/server-data": {
+        saveOrder: async (order) => saved.push(order),
+        isFirstTimeCustomer: async () => firstOrder,
+      },
+    },
+    { process: { env: { NODE_ENV: "test" } } },
+  );
+  const order = {
+    id: "tara-order",
+    user: { id: "customer" },
+    items: [{ price: 3999, quantity: 1 }],
+    couponCode: "TARA10",
+    couponDiscount: 400,
+  };
+  assert.equal((await POST({ json: async () => order })).status, 200);
+  assert.equal(saved[0].couponCode, "TARA10");
+  assert.equal(saved[0].couponDiscount, 400);
+  assert.equal((await POST({ json: async () => ({ ...order, couponDiscount: 401 }) })).status, 400);
+  const stacked = { ...order, couponCode: "TARA10,WELCOME10", couponDiscount: 800 };
+  assert.equal((await POST({ json: async () => stacked })).status, 200);
+  assert.equal(saved[1].couponCode, "WELCOME10,TARA10");
+  assert.equal(saved[1].couponDiscount, 800);
+  assert.equal((await POST({ json: async () => ({ ...stacked, couponCode: "TARA10,TARA10" }) })).status, 400);
+  assert.equal((await POST({ json: async () => ({ ...stacked, couponDiscount: 400 }) })).status, 400);
+  firstOrder = false;
+  assert.equal((await POST({ json: async () => stacked })).status, 400);
+  assert.equal((await POST({ json: async () => order })).status, 200);
+  signedInUser = null;
+  assert.equal((await POST({ json: async () => order })).status, 401);
+  assert.equal(saved.length, 3);
 });

@@ -12,6 +12,7 @@ import {
 import { eq, asc, desc, sql } from "drizzle-orm";
 import { assertUniqueProductSlugs } from "@/lib/admin-product";
 import type { Product } from "@/types/product";
+import type { CouponSelection } from "@/lib/coupons";
 import { products as localProducts } from "@/lib/data";
 import { withRetry } from "@/lib/db-retry";
 import localCategories from "@/data/categories.json";
@@ -632,7 +633,7 @@ export type AdminOrder = {
     variantId?: string;
   }[];
   total: number;
-  couponCode?: "WELCOME10" | "B2G1";
+  couponCode?: CouponSelection | "B2G1";
   couponDiscount?: number;
   placedAt: string;
   status: "pending" | "processing" | "shipped" | "delivered" | "cancelled";

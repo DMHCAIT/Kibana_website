@@ -89,23 +89,38 @@ test("journey exposes the current step and only allows revisiting completed step
   );
 });
 
-test("only the first-order coupon provides a discount", () => {
+test("coupon discounts preserve first-order eligibility and apply TARA10 to repeat orders", () => {
   const { getCouponDiscount } = load("src/lib/coupons.ts");
   const items = [
     { price: 2399, quantity: 1 },
     { price: 4499, quantity: 1 },
     { price: 2999, quantity: 1 },
   ];
-  assert.equal(getCouponDiscount("B2G1", items, true), 0);
-  assert.equal(getCouponDiscount("WELCOME10", items, true), 990);
-  assert.equal(getCouponDiscount("WELCOME10", items, false), 0);
-  assert.equal(getCouponDiscount(null, items, true), 0);
+  assert.equal(getCouponDiscount(["B2G1"], items, true), 0);
+  assert.equal(getCouponDiscount(["WELCOME10"], items, true), 990);
+  assert.equal(getCouponDiscount(["WELCOME10"], items, false), 0);
+  assert.equal(getCouponDiscount(["TARA10"], items, true), 990);
+  assert.equal(getCouponDiscount(["TARA10"], items, false), 990);
+  assert.equal(getCouponDiscount(["TARA10", "WELCOME10"], items, true), 1979);
+  assert.equal(getCouponDiscount(["TARA10", "WELCOME10"], items, false), 990);
+  assert.equal(getCouponDiscount(["TARA10", "TARA10"], items, true), 990);
+  assert.equal(getCouponDiscount([], items, true), 0);
+});
+
+test("the hidden coupon is revealed only by its complete code, ignoring case and whitespace", () => {
+  const { findSearchedCoupon } = load("src/lib/coupons.ts");
+  assert.equal(findSearchedCoupon(""), null);
+  assert.equal(findSearchedCoupon("TARA"), null);
+  assert.equal(findSearchedCoupon("TARA100"), null);
+  assert.equal(findSearchedCoupon("WELCOME10"), "WELCOME10");
+  assert.equal(findSearchedCoupon("  tara10  "), "TARA10");
 });
 
 test("checkout offers the welcome coupon without the retired offer", () => {
   const source = readFileSync(new URL("../src/app/checkout/checkout-view.tsx", import.meta.url), "utf8");
   assert.match(source, /A welcome gift: 10% off/);
   assert.match(source, /WELCOME10/);
+  assert.match(source, /findSearchedCoupon\(couponSearch\) === "TARA10"/);
   assert.doesNotMatch(source, /B2G1|Buy 2,\s*Get 1/i);
 });
 

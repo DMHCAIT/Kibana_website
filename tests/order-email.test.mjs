@@ -102,10 +102,20 @@ test("email omits unused coupon rows and safely renders customer and product det
     couponCode: null,
     couponDiscount: 0,
   });
+
   assert.ok(!html.includes(">Coupon"));
   assert.ok(html.includes("&lt;Customer&gt;"));
   assert.ok(html.includes("Bag &amp; &lt;Colour&gt;"));
   assert.ok(html.includes("&lt;Address&gt;\nCity &amp; State"));
   assert.ok(html.includes("₹1,000"));
   assert.ok(html.includes("max-width: 480px"));
+});
+
+test("email shows both stacked coupon codes and their combined discount", async () => {
+  const html = await render({
+    couponCode: "WELCOME10,TARA10",
+    couponDiscount: 1980,
+  });
+  assert.ok(html.includes("Coupon (WELCOME10, TARA10)"));
+  assert.ok(html.includes("-₹1,980"));
 });

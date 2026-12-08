@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users as usersTable } from "@/lib/db/schema";
 import { getLocalUserById } from "@/lib/local-user-store";
-import { getCouponDiscount } from "@/lib/coupons";
+import { formatCouponSelection, getCouponDiscount, parseCouponSelection } from "@/lib/coupons";
 import { isFirstTimeCustomer } from "@/lib/server-data";
 import { getOrders, saveOrder, updateOrderStatus } from "@/lib/server-data";
 import type { AdminOrder } from "@/lib/server-data";
@@ -44,7 +44,8 @@ async function createOrder(req: Request) {
   }
 
   if (body.couponCode) {
-    if (body.couponCode !== "WELCOME10") {
+    const codes = parseCouponSelection(body.couponCode);
+    if (!codes) {
       return NextResponse.json({ error: "Invalid coupon code" }, { status: 400 });
     }
 
@@ -54,30 +55,33 @@ async function createOrder(req: Request) {
       return NextResponse.json({ error: "Please sign in to use this coupon" }, { status: 401 });
     }
 
-    let userEmail: string | null;
-    try {
-      const [user] = await db
-        .select({ email: usersTable.email })
-        .from(usersTable)
-        .where(eq(usersTable.id, userId))
-        .limit(1);
-      userEmail = user?.email ?? null;
-    } catch (error) {
-      if (!isDev) throw error;
-      const localUser = await getLocalUserById(userId);
-      userEmail = localUser?.email ?? null;
+    let firstOrder = false;
+    if (codes.includes("WELCOME10")) {
+      let userEmail: string | null;
+      try {
+        const [user] = await db
+          .select({ email: usersTable.email })
+          .from(usersTable)
+          .where(eq(usersTable.id, userId))
+          .limit(1);
+        userEmail = user?.email ?? null;
+      } catch (error) {
+        if (!isDev) throw error;
+        const localUser = await getLocalUserById(userId);
+        userEmail = localUser?.email ?? null;
+      }
+      if (!userEmail && isDev) {
+        const localUser = await getLocalUserById(userId);
+        userEmail = localUser?.email ?? null;
+      }
+      if (!userEmail) {
+        return NextResponse.json({ error: "Could not verify your account" }, { status: 401 });
+      }
+      firstOrder = await isFirstTimeCustomer(userId, userEmail);
     }
-    if (!userEmail && isDev) {
-      const localUser = await getLocalUserById(userId);
-      userEmail = localUser?.email ?? null;
-    }
-    if (!userEmail) {
-      return NextResponse.json({ error: "Could not verify your account" }, { status: 401 });
-    }
-
-    const firstOrder = await isFirstTimeCustomer(userId, userEmail);
-    const expectedDiscount = getCouponDiscount(body.couponCode, body.items, firstOrder);
+    const expectedDiscount = getCouponDiscount(codes, body.items, firstOrder);
     if (
+      (codes.includes("WELCOME10") && !firstOrder) ||
       expectedDiscount <= 0 ||
       !Number.isInteger(body.couponDiscount) ||
       body.couponDiscount !== expectedDiscount
@@ -87,6 +91,7 @@ async function createOrder(req: Request) {
         { status: 400 },
       );
     }
+    body.couponCode = formatCouponSelection(codes);
   } else if ((body.couponDiscount ?? 0) !== 0) {
     return NextResponse.json(
       { error: "A coupon code is required for this discount" },

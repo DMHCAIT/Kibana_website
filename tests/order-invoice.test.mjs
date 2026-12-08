@@ -125,6 +125,18 @@ function invoiceRenderer() {
   return { ...invoice, lines, positions, codes, images };
 }
 
+test("invoice shows both stacked coupon codes and their combined discount", async () => {
+  const invoice = invoiceRenderer();
+  await invoice.generateOrderInvoice({
+    ...order,
+    couponCode: "WELCOME10,TARA10",
+    couponDiscount: 1000,
+    total: 4100,
+  });
+  assert.ok(invoice.lines.includes("Coupon (WELCOME10, TARA10)"));
+  assert.ok(invoice.lines.includes("-₹1,000.00"));
+});
+
 test("generates a real PDF with customer, item, discount and saved COD total", async () => {
   const invoice = invoiceRenderer();
   const bytes = await invoice.generateOrderInvoice(order);
@@ -592,4 +604,79 @@ test("admin order button downloads the attachment, cleans up and displays failur
       .props.children.includes("did not return an invoice PDF"),
   );
   assert.equal(links.length, 1);
+});
+
+test("admin order breakdown explains saved totals without inventing coupon or adjustment details", () => {
+  const states = [];
+  let cursor = 0;
+  const jsx = (type, props) => ({ type, props });
+  const { OrdersClient } = load("src/components/admin/orders-client.tsx", {
+    react: {
+      useState(initial) {
+        const index = cursor++;
+        if (!(index in states)) states[index] = initial;
+        return [states[index], () => {}];
+      },
+    },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "lucide-react": Object.fromEntries(
+      [
+        "Clock", "AlertCircle", "Truck", "CheckCircle", "XCircle", "ChevronDown",
+        "ChevronUp", "Search", "X", "Package", "Download", "FileText", "Loader2",
+      ].map((name) => [name, name]),
+    ),
+    "@/components/ui/responsive-image": { ResponsiveImage: "img" },
+  });
+  function nodes(tree) {
+    if (!tree || typeof tree !== "object") return [];
+    return [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
+  }
+  function text(tree) {
+    if (typeof tree === "string" || typeof tree === "number") return String(tree);
+    if (Array.isArray(tree)) return tree.map(text).join("");
+    return tree && typeof tree === "object" ? text(tree.props?.children) : "";
+  }
+  function breakdown(value) {
+    states[0] = [value];
+    states[3] = value.id;
+    cursor = 0;
+    const tree = OrdersClient({ orders: [value] });
+    const details = nodes(tree).find((node) => node.props?.["aria-label"] === "Price breakdown");
+    return text(details);
+  }
+  const stacked = {
+    ...order,
+    items: [{ ...order.items[0], price: 3999, quantity: 1 }],
+    couponCode: "WELCOME10,TARA10",
+    couponDiscount: 800,
+    total: 3299,
+  };
+  const result = breakdown(stacked);
+  for (const expected of [
+    "Subtotal₹3,999",
+    "Coupon (WELCOME10, TARA10)-₹800",
+    "Other adjustment+₹100",
+    "Order Total₹3,299",
+  ]) assert.ok(result.includes(expected), expected);
+
+  const legacy = breakdown({ ...stacked, couponCode: undefined, couponDiscount: 0 });
+  assert.ok(legacy.includes("Coupon (none recorded)"));
+  assert.ok(legacy.includes("Other adjustment-₹700"));
+  assert.ok(!legacy.includes("WELCOME10"));
+
+  const missingCode = breakdown({ ...stacked, couponCode: undefined });
+  assert.ok(missingCode.includes("Coupon (none recorded)-₹800"));
+
+  const noAdjustment = breakdown({
+    ...stacked,
+    couponCode: "TARA10",
+    couponDiscount: 400,
+    total: 3599,
+  });
+  assert.ok(noAdjustment.includes("Coupon (TARA10)-₹400"));
+  assert.ok(!noAdjustment.includes("Other adjustment"));
+
+  const noItems = breakdown({ ...stacked, items: [] });
+  assert.ok(noItems.includes("SubtotalUnavailable"));
+  assert.ok(!noItems.includes("Other adjustment"));
 });
